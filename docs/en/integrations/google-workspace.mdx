@@ -5,6 +5,8 @@ description: "Configure Google Cloud Web OAuth client, token encryption, minimum
 
 MetaMCP provides built-in Google Workspace integration with least-privilege OAuth 2.0 PKCE authentication. It exposes Gmail, Google Calendar, Google Drive, Google Docs, and Google Sheets tools as a native MCP server (`GoogleWorkspace`) within namespaces and endpoints.
 
+`GoogleWorkspace` is a virtual adapter handled inside MetaMCP; it does not open an upstream MCP connection or require connection-pool health checks.
+
 <Note>
 **No Admin SDK or Domain-Wide Delegation**: MetaMCP uses user-level OAuth 2.0 delegation with PKCE. It does **not** use Google Workspace Admin SDK, Service Accounts, or Domain-Wide Delegation. Each user connects their own Google account.
 </Note>

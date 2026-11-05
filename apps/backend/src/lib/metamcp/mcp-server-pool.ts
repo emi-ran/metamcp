@@ -191,6 +191,7 @@ export class McpServerPool {
     params: ServerParameters,
     namespaceUuid?: string,
   ): Promise<ConnectedClient | undefined> {
+    if (params.type === "VIRTUAL") return undefined;
     const key = JSON.stringify([sessionId, serverUuid]);
     const pending = this.pendingSessions.get(key);
     if (pending) return pending;
@@ -373,6 +374,7 @@ export class McpServerPool {
     params: ServerParameters,
     namespaceUuid?: string,
   ): Promise<void> {
+    if (params.type === "VIRTUAL") return;
     // Don't create if we already have an idle session or are already creating one.
     // Both checks are synchronous (before any await) so they act as a pre-await
     // mutex, matching the pattern used by createIdleSessionAsync.
@@ -437,6 +439,7 @@ export class McpServerPool {
     params: ServerParameters,
     namespaceUuid?: string,
   ): void {
+    if (params.type === "VIRTUAL") return;
     // Don't create if we already have an idle session or are already creating one
     if (
       this.idleSessions[serverUuid] ||
@@ -813,8 +816,9 @@ export class McpServerPool {
   ): Promise<void> {
     logger.info(`Invalidating idle session for server ${serverUuid}`);
 
-    // Update server params cache
-    this.serverParamsCache[serverUuid] = params;
+    // Virtual adapters are handled directly and must not be retried by the pool.
+    if (params.type === "VIRTUAL") delete this.serverParamsCache[serverUuid];
+    else this.serverParamsCache[serverUuid] = params;
 
     // Cleanup existing idle session if it exists
     const existingIdleSession = this.idleSessions[serverUuid];
@@ -902,6 +906,7 @@ export class McpServerPool {
     params: ServerParameters,
     namespaceUuid?: string,
   ): Promise<void> {
+    if (params.type === "VIRTUAL") return;
     logger.info(`Ensuring idle session exists for new server ${serverUuid}`);
 
     // Update server params cache

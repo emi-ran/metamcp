@@ -5,6 +5,8 @@ description: "配置 Google Cloud Web OAuth 客户端、令牌加密、最小权
 
 MetaMCP 提供了内置的 Google Workspace 集成，采用最小权限的 OAuth 2.0 PKCE 认证流程。它将 Gmail、Google Calendar、Google Drive、Google Docs 和 Google Sheets 工具作为原生 MCP 服务器（`GoogleWorkspace`）公开在命名空间和端点中。
 
+`GoogleWorkspace` 是由 MetaMCP 内部处理的虚拟适配器，不会建立上游 MCP 连接，也不需要连接池健康检查。
+
 <Note>
 **无 Admin SDK 或全域委托（Domain-Wide Delegation）**：MetaMCP 采用基于用户级别的 OAuth 2.0 PKCE 授权，**不**使用 Google Workspace Admin SDK、服务账号（Service Accounts）或全网域委派。每个用户独立连接其 Google 账号。
 </Note>

@@ -209,6 +209,22 @@ function poolFixture() {
   return pool;
 }
 
+test('virtual adapters never open pooled connections, including after a server type change', async () => {
+  const pool = poolFixture();
+  delete pool.createIdleSessionAsync;
+  const attempts = [];
+  pool.createNewConnection = async params => { attempts.push(params.type); return undefined; };
+  const virtual = { uuid: 'v', name: 'GoogleWorkspace', type: 'VIRTUAL' };
+  const physical = { uuid: 'p', name: 'backend', type: 'STREAMABLE_HTTP' };
+  await pool.ensureIdleSessions({ v: virtual, p: physical });
+  await pool.ensureIdleSessionForNewServer('v', virtual);
+  assert.equal(await pool.getSession('s', 'v', virtual), undefined);
+  pool.serverParamsCache.v = physical;
+  await pool.invalidateIdleSession('v', virtual);
+  assert.equal(pool.serverParamsCache.v, undefined);
+  assert.deepEqual(attempts, ['STREAMABLE_HTTP']);
+});
+
 test('late failure only invalidates the failing identity, never its replacement', async () => {
   const pool = poolFixture();
   let cleaned = 0;
