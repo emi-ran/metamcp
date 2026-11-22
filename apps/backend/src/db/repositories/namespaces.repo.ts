@@ -15,7 +15,6 @@ import {
   namespaceToolMappingsTable,
   toolsTable,
 } from "../schema";
-import { namespaceMappingsRepository } from "./namespace-mappings.repo";
 import { provisionGoogleWorkspace } from "@/lib/google-workspace/provisioning";
 
 const GOOGLE_WORKSPACE_SERVER_UUID = "00000000-0000-4000-8000-000000000021";
@@ -34,6 +33,7 @@ export class NamespacesRepository {
         .values({
           name: input.name,
           description: input.description,
+          dynamicToolDiscovery: input.dynamicToolDiscovery,
           user_id: input.user_id,
         })
         .returning();
@@ -85,6 +85,7 @@ export class NamespacesRepository {
         uuid: namespacesTable.uuid,
         name: namespacesTable.name,
         description: namespacesTable.description,
+        dynamicToolDiscovery: namespacesTable.dynamicToolDiscovery,
         created_at: namespacesTable.created_at,
         updated_at: namespacesTable.updated_at,
         user_id: namespacesTable.user_id,
@@ -100,6 +101,7 @@ export class NamespacesRepository {
         uuid: namespacesTable.uuid,
         name: namespacesTable.name,
         description: namespacesTable.description,
+        dynamicToolDiscovery: namespacesTable.dynamicToolDiscovery,
         created_at: namespacesTable.created_at,
         updated_at: namespacesTable.updated_at,
         user_id: namespacesTable.user_id,
@@ -121,6 +123,7 @@ export class NamespacesRepository {
         uuid: namespacesTable.uuid,
         name: namespacesTable.name,
         description: namespacesTable.description,
+        dynamicToolDiscovery: namespacesTable.dynamicToolDiscovery,
         created_at: namespacesTable.created_at,
         updated_at: namespacesTable.updated_at,
         user_id: namespacesTable.user_id,
@@ -137,6 +140,7 @@ export class NamespacesRepository {
         uuid: namespacesTable.uuid,
         name: namespacesTable.name,
         description: namespacesTable.description,
+        dynamicToolDiscovery: namespacesTable.dynamicToolDiscovery,
         created_at: namespacesTable.created_at,
         updated_at: namespacesTable.updated_at,
         user_id: namespacesTable.user_id,
@@ -152,6 +156,7 @@ export class NamespacesRepository {
         uuid: namespacesTable.uuid,
         name: namespacesTable.name,
         description: namespacesTable.description,
+        dynamicToolDiscovery: namespacesTable.dynamicToolDiscovery,
         created_at: namespacesTable.created_at,
         updated_at: namespacesTable.updated_at,
         user_id: namespacesTable.user_id,
@@ -172,6 +177,7 @@ export class NamespacesRepository {
         uuid: namespacesTable.uuid,
         name: namespacesTable.name,
         description: namespacesTable.description,
+        dynamicToolDiscovery: namespacesTable.dynamicToolDiscovery,
         created_at: namespacesTable.created_at,
         updated_at: namespacesTable.updated_at,
         user_id: namespacesTable.user_id,
@@ -306,6 +312,7 @@ export class NamespacesRepository {
         .set({
           name: input.name,
           description: input.description,
+          dynamicToolDiscovery: input.dynamicToolDiscovery,
           user_id: input.user_id,
           updated_at: new Date(),
         })
@@ -316,61 +323,94 @@ export class NamespacesRepository {
         throw new Error("Namespace not found");
       }
 
-      // If mcpServerUuids are provided, update the mappings
       if (input.mcpServerUuids) {
-        // Get existing tool mappings to preserve their status
-        const existingToolMappings =
-          await namespaceMappingsRepository.findToolMappingsByNamespace(
-            input.uuid,
-          );
-        const existingToolStatusMap = new Map<string, "ACTIVE" | "INACTIVE">();
-
-        // Create a map of existing tool statuses by tool_uuid
-        existingToolMappings.forEach((mapping) => {
-          existingToolStatusMap.set(mapping.tool_uuid, mapping.status);
-        });
-
-        // Delete existing server mappings
-        await tx
-          .delete(namespaceServerMappingsTable)
+        const existingMappings = await tx
+          .select({ serverUuid: namespaceServerMappingsTable.mcp_server_uuid })
+          .from(namespaceServerMappingsTable)
           .where(eq(namespaceServerMappingsTable.namespace_uuid, input.uuid));
+        const existingServerUuids = new Set(
+          existingMappings.map((mapping) => mapping.serverUuid),
+        );
+        const requestedServerUuids = new Set(input.mcpServerUuids);
+        const addedServerUuids = [...requestedServerUuids].filter(
+          (uuid) => !existingServerUuids.has(uuid),
+        );
+        // Workspace is provisioned for every namespace, even when omitted from
+        // the editable server list. Keep its existing settings intact.
+        const removedServerUuids = [...existingServerUuids].filter(
+          (uuid) =>
+            uuid !== GOOGLE_WORKSPACE_SERVER_UUID &&
+            !requestedServerUuids.has(uuid),
+        );
 
-        // Delete existing tool mappings
-        await tx
-          .delete(namespaceToolMappingsTable)
-          .where(eq(namespaceToolMappingsTable.namespace_uuid, input.uuid));
+        if (removedServerUuids.length > 0) {
+          await tx
+            .delete(namespaceToolMappingsTable)
+            .where(
+              and(
+                eq(namespaceToolMappingsTable.namespace_uuid, input.uuid),
+                inArray(namespaceToolMappingsTable.mcp_server_uuid, removedServerUuids),
+              ),
+            );
+          await tx
+            .delete(namespaceServerMappingsTable)
+            .where(
+              and(
+                eq(namespaceServerMappingsTable.namespace_uuid, input.uuid),
+                inArray(namespaceServerMappingsTable.mcp_server_uuid, removedServerUuids),
+              ),
+            );
+        }
 
-        // Create new server mappings if any servers are specified
-        if (input.mcpServerUuids.length > 0) {
-          const serverMappings = input.mcpServerUuids.map((serverUuid) => ({
-            namespace_uuid: input.uuid,
-            mcp_server_uuid: serverUuid,
-            status: "ACTIVE" as const,
-          }));
+        if (addedServerUuids.length > 0) {
+          await tx.insert(namespaceServerMappingsTable).values(
+            addedServerUuids.map((serverUuid) => ({
+              namespace_uuid: input.uuid,
+              mcp_server_uuid: serverUuid,
+              status: "ACTIVE" as const,
+            })),
+          );
+        }
 
-          await tx.insert(namespaceServerMappingsTable).values(serverMappings);
-
-          // Also create namespace-tool mappings for all tools of the selected servers
+        if (requestedServerUuids.size > 0) {
           const serverTools = await tx
             .select({
               uuid: toolsTable.uuid,
               mcp_server_uuid: toolsTable.mcp_server_uuid,
             })
             .from(toolsTable)
-            .where(inArray(toolsTable.mcp_server_uuid, input.mcpServerUuids));
+            .where(inArray(toolsTable.mcp_server_uuid, [...requestedServerUuids]));
 
           if (serverTools.length > 0) {
-            const toolMappings = serverTools.map((tool) => ({
-              namespace_uuid: input.uuid,
-              tool_uuid: tool.uuid,
-              mcp_server_uuid: tool.mcp_server_uuid,
-              // Preserve existing status if tool was previously mapped, otherwise default to ACTIVE
-              status:
-                existingToolStatusMap.get(tool.uuid) ||
-                defaultNamespaceToolStatus(tool.mcp_server_uuid),
-            }));
+            const existingToolMappings = await tx
+              .select({ toolUuid: namespaceToolMappingsTable.tool_uuid })
+              .from(namespaceToolMappingsTable)
+              .where(eq(namespaceToolMappingsTable.namespace_uuid, input.uuid));
+            const existingToolUuids = new Set(
+              existingToolMappings.map((mapping) => mapping.toolUuid),
+            );
+            const missingTools = serverTools.filter(
+              (tool) => !existingToolUuids.has(tool.uuid),
+            );
 
-            await tx.insert(namespaceToolMappingsTable).values(toolMappings);
+            if (missingTools.length > 0) {
+              await tx
+                .insert(namespaceToolMappingsTable)
+                .values(
+                  missingTools.map((tool) => ({
+                    namespace_uuid: input.uuid,
+                    tool_uuid: tool.uuid,
+                    mcp_server_uuid: tool.mcp_server_uuid,
+                    status: defaultNamespaceToolStatus(tool.mcp_server_uuid),
+                  })),
+                )
+                .onConflictDoNothing({
+                  target: [
+                    namespaceToolMappingsTable.namespace_uuid,
+                    namespaceToolMappingsTable.tool_uuid,
+                  ],
+                });
+            }
           }
         }
       }

@@ -215,6 +215,8 @@
     "descriptionLabel": "描述",
     "descriptionPlaceholder": "输入命名空间描述（可选）",
     "mcpServersLabel": "MCP 服务器（已选择 {{count}} 个）",
+    "dynamicToolDiscoveryLabel": "动态工具发现",
+    "dynamicToolDiscoveryDescription": "启用后，工具会按需发现，而不是预先列出所有工具。",
     "loadingServers": "正在加载服务器...",
     "noMcpServersAvailable": "没有可用的 MCP 服务器",
     "createMcpServersFirst": "请先创建一些 MCP 服务器以添加到此命名空间",

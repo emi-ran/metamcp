@@ -225,6 +225,8 @@
     "descriptionLabel": "Descripción",
     "descriptionPlaceholder": "Ingrese la descripción del namespace (opcional)",
     "mcpServersLabel": "MCP Servers ({{count}} seleccionados)",
+    "dynamicToolDiscoveryLabel": "Descubrimiento dinámico de herramientas",
+    "dynamicToolDiscoveryDescription": "Al activarlo, las herramientas se descubren bajo demanda en lugar de mostrar todas de antemano.",
     "loadingServers": "Cargando servers...",
     "noMcpServersAvailable": "No hay MCP servers disponibles",
     "createMcpServersFirst": "Cree algunos MCP servers primero para agregarlos a este namespace",

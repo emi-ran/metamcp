@@ -37,12 +37,17 @@ When you create a namespace:
 
 ### Ownership Types
 
-- **Private Namespace**: Only accessible by the creator
-- **Public Namespace**: Accessible by entire organization
+- **Private Namespace**: The owner manages the namespace and its server/tool configuration.
+- **Public Namespace**: Organization-wide visibility does not grant organization-wide write access. Mutations are rejected unless authorized through the existing admin mechanism; if no such mechanism is available to the caller, the mutation is denied.
 
-**Note**: Public namespaces can only contain public MCP servers.
+Public namespace access is separate from mutation authority. Do not treat a public namespace as editable by every user.
 
 ## Managing Servers and Tools
+
+### Security boundaries
+
+- Namespace ownership controls private namespace management. Public namespace mutations require authorization through the existing admin mechanism; otherwise they are rejected.
+- Proxy STDIO execution uses command, arguments, and environment from the registered MCP server selected by its UUID; proxy clients cannot submit raw values to launch arbitrary processes. This boundary applies to proxy requests only: creating/registering a STDIO server is a separate execution path, so UUID-based proxy selection alone does not eliminate all command-execution risk. Restrict who can register servers and review their configured commands and environment.
 
 ### Server Management
 
@@ -66,6 +71,31 @@ MetaMCP gateways, `originalToolName` can itself contain nested prefixes (for
 example, `OuterServer__InnerServer__my_tool`).
 
 Example: A `search` tool from "WebSearch" server becomes `WebSearch__search`
+
+## Dynamic Tool Discovery
+
+Enable **Dynamic Tool Discovery** when creating or editing a namespace (API field
+`dynamicToolDiscovery: true`). It defaults to `false`: existing namespaces keep
+advertising individual tools and their schemas as before.
+
+With discovery enabled, the endpoint advertises a discovery tool for each
+unambiguous active server, named `metamcp_discover_<server-uuid>` (hyphens in
+the server UUID become underscores), and a shared `metamcp_call_tool`. Call a
+discovery tool with an optional `query`, `limit` (1–100), and numeric offset string `cursor` to browse
+authorized tool names and descriptions. Use its returned `nextCursor` for the
+next page. Supply `toolName` with the exact exposed name to retrieve that tool's
+full input schema. Then call `metamcp_call_tool` with `name` and an optional
+`arguments` object matching that schema.
+
+Discovery uses the namespace's active server and tool permissions and exposed
+override names. Calls are checked against the current authorized tool list.
+If an active server's normalized name collides with another namespace server,
+even an inactive one, dynamic listing and calls fail with an explicit ambiguity
+error rather than choosing a server. Rename or remove the conflicting mapping.
+Changes to the mode take effect on the next list or call request, including in an
+existing session. This mode reduces the schemas sent up front but adds discovery
+round trips, and clients must support the discovery-and-call workflow instead of
+expecting each upstream tool as a directly advertised tool.
 
 ## Public Access
 

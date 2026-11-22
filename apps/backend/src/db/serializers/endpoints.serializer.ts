@@ -91,6 +91,7 @@ export class EndpointsSerializer {
         uuid: dbEndpoint.namespace.uuid,
         name: dbEndpoint.namespace.name,
         description: dbEndpoint.namespace.description,
+        dynamicToolDiscovery: dbEndpoint.namespace.dynamicToolDiscovery,
         created_at: dbEndpoint.namespace.created_at.toISOString(),
         updated_at: dbEndpoint.namespace.updated_at.toISOString(),
         user_id: dbEndpoint.namespace.user_id,

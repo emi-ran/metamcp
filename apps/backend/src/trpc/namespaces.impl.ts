@@ -42,10 +42,14 @@ export const namespacesImplementations = {
     userId: string,
   ): Promise<z.infer<typeof CreateNamespaceResponseSchema>> => {
     try {
-      // Determine user ownership based on input.user_id or default to current user
-      const effectiveUserId =
-        input.user_id !== undefined ? input.user_id : userId;
-      const isPublicNamespace = effectiveUserId === null;
+      // No administrative role is available here; public or delegated creation is denied.
+      if (input.user_id !== undefined && input.user_id !== userId) {
+        return {
+          success: false as const,
+          message: "Access denied: You can only create namespaces for yourself",
+        };
+      }
+      const effectiveUserId = userId;
 
       // Validate server accessibility and relationship rules
       if (input.mcpServerUuids && input.mcpServerUuids.length > 0) {
@@ -75,20 +79,13 @@ export const namespacesImplementations = {
               message: `Access denied: You don't have permission to use server "${server.name}"`,
             };
           }
-
-          // Enforce relationship rules: public namespaces can only contain public servers
-          if (isPublicNamespace && server.user_id !== null) {
-            return {
-              success: false as const,
-              message: `Access denied: Public namespaces can only contain public MCP servers. Server "${server.name}" is private`,
-            };
-          }
         }
       }
 
       const result = await namespacesRepository.create({
         name: input.name,
         description: input.description,
+        dynamicToolDiscovery: input.dynamicToolDiscovery,
         mcpServerUuids: input.mcpServerUuids,
         user_id: effectiveUserId,
       });
@@ -260,7 +257,7 @@ export const namespacesImplementations = {
       }
 
       // Check if user owns this namespace (only owners can delete, protect public namespaces)
-      if (existingNamespace.user_id && existingNamespace.user_id !== userId) {
+      if (existingNamespace.user_id !== userId) {
         return {
           success: false as const,
           message: "Access denied: You can only delete namespaces you own",
@@ -330,17 +327,19 @@ export const namespacesImplementations = {
       }
 
       // Check if user owns this namespace (only owners can update)
-      if (existingNamespace.user_id && existingNamespace.user_id !== userId) {
+      if (existingNamespace.user_id !== userId) {
         return {
           success: false as const,
           message: "Access denied: You can only update namespaces you own",
         };
       }
 
-      // Determine the effective ownership for validation (use input.user_id if provided, otherwise existing)
-      const effectiveUserId =
-        input.user_id !== undefined ? input.user_id : existingNamespace.user_id;
-      const isPublicNamespace = effectiveUserId === null;
+      if (input.user_id !== undefined && input.user_id !== userId) {
+        return {
+          success: false as const,
+          message: "Access denied: Namespace ownership cannot be transferred",
+        };
+      }
 
       // An empty server list removes every runtime server mapping and makes
       // public MCP endpoints advertise zero tools. Keep existing mappings on
@@ -378,14 +377,6 @@ export const namespacesImplementations = {
               message: `Access denied: You don't have permission to use server "${server.name}"`,
             };
           }
-
-          // Enforce relationship rules: public namespaces can only contain public servers
-          if (isPublicNamespace && server.user_id !== null) {
-            return {
-              success: false as const,
-              message: `Access denied: Public namespaces can only contain public MCP servers. Server "${server.name}" is private`,
-            };
-          }
         }
       }
 
@@ -393,6 +384,7 @@ export const namespacesImplementations = {
         uuid: input.uuid,
         name: input.name,
         description: input.description,
+        dynamicToolDiscovery: input.dynamicToolDiscovery,
         user_id: input.user_id,
         mcpServerUuids,
       });
@@ -469,7 +461,7 @@ export const namespacesImplementations = {
       }
 
       // Check if user owns this namespace (only owners can update server status)
-      if (namespace.user_id && namespace.user_id !== userId) {
+      if (namespace.user_id !== userId) {
         return {
           success: false as const,
           message:
@@ -556,7 +548,7 @@ export const namespacesImplementations = {
       }
 
       // Check if user owns this namespace (only owners can update tool status)
-      if (namespace.user_id && namespace.user_id !== userId) {
+      if (namespace.user_id !== userId) {
         return {
           success: false as const,
           message:
@@ -610,7 +602,7 @@ export const namespacesImplementations = {
         };
       }
 
-      if (namespace.user_id && namespace.user_id !== userId) {
+      if (namespace.user_id !== userId) {
         return {
           success: false as const,
           message:
@@ -675,7 +667,7 @@ export const namespacesImplementations = {
       }
 
       // Check if user owns this namespace (only owners can update tool overrides)
-      if (namespace.user_id && namespace.user_id !== userId) {
+      if (namespace.user_id !== userId) {
         return {
           success: false as const,
           message:
@@ -739,7 +731,7 @@ export const namespacesImplementations = {
       }
 
       // Check if user owns this namespace (only owners can refresh tools)
-      if (namespace.user_id && namespace.user_id !== userId) {
+      if (namespace.user_id !== userId) {
         return {
           success: false as const,
           message:
@@ -826,6 +818,11 @@ export const namespacesImplementations = {
           mappingsCreated: 0,
         };
       }
+      const namespaceWithServers = await namespacesRepository.findByUuidWithServers(input.namespaceUuid);
+      if (!namespaceWithServers || namespaceWithServers.user_id !== userId) {
+        return { success: false as const, message: "Access denied: Namespace is not owned by the caller" };
+      }
+
 
       // Group tools by server name and resolve server UUIDs
       const toolsByServerName: Record<
@@ -841,44 +838,26 @@ export const namespacesImplementations = {
       > = {};
 
       for (const parsedTool of parsedTools) {
-        // Find server by name - first try exact match
-        let server = await mcpServersRepository.findByName(
-          parsedTool.serverName,
-        );
+        let serverName = parsedTool.serverName;
+        let candidates = namespaceWithServers.servers.filter((server) => server.name === serverName);
 
-        // If exact match fails, try to handle nested MetaMCP scenarios
-        // For nested MetaMCP, tool names may be in format "ParentServer__ChildServer__tool"
-        // but we need to find the actual "ParentServer" in the database
-        if (!server && parsedTool.serverName.includes("__")) {
-          // Try the first part before the first "__" (this would be the actual server)
-          const firstDoubleUnderscoreIndex =
-            parsedTool.serverName.indexOf("__");
-          const actualServerName = parsedTool.serverName.substring(
-            0,
-            firstDoubleUnderscoreIndex,
-          );
-
-          server = await mcpServersRepository.findByName(actualServerName);
-
-          if (server) {
-            logger.info(
-              `Found nested MetaMCP server mapping: "${parsedTool.serverName}" -> "${actualServerName}"`,
-            );
-            // Update the parsed tool to use the correct server name and adjust tool name
-            const remainingPart = parsedTool.serverName.substring(
-              firstDoubleUnderscoreIndex + 2,
-            );
-            parsedTool.toolName = `${remainingPart}__${parsedTool.toolName}`;
-            parsedTool.serverName = actualServerName;
-          }
+        // Nested MetaMCP names use the outer server name as the first segment.
+        if (candidates.length === 0 && serverName.includes("__")) {
+          const separator = serverName.indexOf("__");
+          const nestedName = serverName.substring(separator + 2);
+          serverName = serverName.substring(0, separator);
+          candidates = namespaceWithServers.servers.filter((server) => server.name === serverName);
+          parsedTool.toolName = `${nestedName}__${parsedTool.toolName}`;
+          parsedTool.serverName = serverName;
         }
 
-        if (!server) {
-          logger.warn(
-            `Server "${parsedTool.serverName}" not found in database, skipping tool "${parsedTool.toolName}"`,
-          );
-          continue;
+        if (candidates.length !== 1 || candidates[0].user_id !== userId) {
+          return {
+            success: false as const,
+            message: `Access denied: Server "${serverName}" is not a uniquely identifiable server owned by you in this namespace`,
+          };
         }
+        const server = candidates[0];
 
         if (!toolsByServerName[parsedTool.serverName]) {
           toolsByServerName[parsedTool.serverName] = {

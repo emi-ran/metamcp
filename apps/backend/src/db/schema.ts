@@ -248,6 +248,7 @@ export const namespacesTable = pgTable(
     uuid: uuid("uuid").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     description: text("description"),
+    dynamicToolDiscovery: boolean("dynamic_tool_discovery").notNull().default(false),
     created_at: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

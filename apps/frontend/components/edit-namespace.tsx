@@ -129,6 +129,7 @@ export function EditNamespace({
       editForm.reset({
         name: namespace.name,
         description: namespace.description || "",
+        dynamicToolDiscovery: namespace.dynamicToolDiscovery ?? false,
         mcpServerUuids: serverUuids,
         user_id: namespace.user_id,
       });
@@ -162,6 +163,7 @@ export function EditNamespace({
         uuid: namespace.uuid,
         name: data.name,
         description: data.description,
+        dynamicToolDiscovery: data.dynamicToolDiscovery ?? false,
         mcpServerUuids: selectedServerUuids,
         user_id: data.user_id,
       };
@@ -241,6 +243,27 @@ export function EditNamespace({
                   {editForm.formState.errors.description.message}
                 </p>
               )}
+            </div>
+            {/* Dynamic tool discovery */}
+            <div className="flex items-start gap-3 rounded-md border p-3">
+              <input
+                id="edit-dynamic-tool-discovery"
+                type="checkbox"
+                className="mt-1 h-4 w-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                {...editForm.register("dynamicToolDiscovery")}
+                disabled={isUpdating}
+              />
+              <div className="space-y-1">
+                <label
+                  htmlFor="edit-dynamic-tool-discovery"
+                  className="cursor-pointer text-sm font-medium"
+                >
+                  {t("namespaces:edit.dynamicToolDiscoveryLabel")}
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  {t("namespaces:edit.dynamicToolDiscoveryDescription")}
+                </p>
+              </div>
             </div>
 
             {/* Namespace Ownership */}

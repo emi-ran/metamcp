@@ -130,6 +130,9 @@ DATABASE_URL=${DB_CONNECTION_STRING}
 - Enable/disable MCP servers or at tool level
 - Apply middlewares to MCP requests and responses
 - Override tool names/titles/descriptions per namespace and attach custom MCP annotations (e.g. `{ "annotations": { "readOnlyHint": false } }`)
+- **Namespace security**: Private namespaces are managed by their owner. Public namespace mutations are rejected unless an existing admin mechanism authorizes them; public visibility does not grant write access.
+- **STDIO security**: Proxy STDIO connections use command, arguments, and environment from the authorized, registered MCP server identified by its UUID. Clients cannot supply raw process commands or environment for proxy execution.
+- Optionally enable `dynamicToolDiscovery` per namespace to expose discovery and a shared tool call instead of advertising every tool schema; it is off by default. Mode changes apply to the next request, including in existing sessions. Colliding normalized server names (including inactive mappings) fail closed. See [Namespaces](docs/en/concepts/namespaces.mdx#dynamic-tool-discovery) for usage and tradeoffs.
 
 ### 🌐 **MetaMCP Endpoint**
 - Create endpoints and assign namespace to endpoints
@@ -353,7 +356,7 @@ MetaMCP’s backend writes logs to files and optionally mirrors selected levels 
 - 🍪 **Session cookies** enforce secure internal MCP proxy connections
 - 🔑 **API key authentication** for external access via `Authorization: Bearer <api-key>` header
 - 🪪 **MCP OAuth**: Exposed endpoints have options to use standard OAuth in MCP Spec 2025-06-18, easy to connect.
-- 🏢 **Multi-tenancy**: Designed for organizations to deploy on their own machines. Supports both private and public access scopes. Users can create MCPs, namespaces, endpoints, and API keys for themselves or for everyone. Public API keys cannot access private MetaMCPs.
+- 🏢 **Multi-tenancy**: Designed for organizations to deploy on their own machines. Public namespace visibility does not grant write access: namespace mutations require ownership or authorization through the existing admin mechanism and are otherwise rejected. Public API keys cannot access private MetaMCPs.
 - ⚙️ **Separate Registration Controls**: Administrators can independently control UI registration and SSO/OAuth registration through the settings page, allowing for flexible enterprise deployment scenarios.
 
 ## 🚦 Traffic Management

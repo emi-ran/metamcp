@@ -225,6 +225,8 @@
     "descriptionLabel": "설명",
     "descriptionPlaceholder": "Namespace 설명 입력 (선택 사항)",
     "mcpServersLabel": "MCP Servers ({{count}}개 선택됨)",
+    "dynamicToolDiscoveryLabel": "동적 도구 검색",
+    "dynamicToolDiscoveryDescription": "활성화하면 모든 도구를 미리 나열하는 대신 필요할 때 도구를 검색합니다.",
     "loadingServers": "Server를 불러오는 중...",
     "noMcpServersAvailable": "사용 가능한 MCP Server가 없습니다",
     "createMcpServersFirst": "이 Namespace에 추가할 MCP Server를 먼저 생성하세요",

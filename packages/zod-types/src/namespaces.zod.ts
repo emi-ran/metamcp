@@ -14,6 +14,7 @@ const ToolAnnotationsSchema = z.record(z.string(), z.unknown());
 export const createNamespaceFormSchema = z.object({
   name: z.string().min(1, "validation:namespaceName.required"),
   description: z.string().optional(),
+  dynamicToolDiscovery: z.boolean().optional(),
   mcpServerUuids: z.array(z.string()).optional(),
   user_id: z.string().nullable().optional(),
 });
@@ -23,6 +24,7 @@ export type CreateNamespaceFormData = z.infer<typeof createNamespaceFormSchema>;
 export const editNamespaceFormSchema = z.object({
   name: z.string().min(1, "validation:namespaceName.required"),
   description: z.string().optional(),
+  dynamicToolDiscovery: z.boolean().optional(),
   mcpServerUuids: z.array(z.string()).optional(),
   user_id: z.string().nullable().optional(),
 });
@@ -32,6 +34,7 @@ export type EditNamespaceFormData = z.infer<typeof editNamespaceFormSchema>;
 export const CreateNamespaceRequestSchema = z.object({
   name: z.string().min(1, "validation:namespaceName.required"),
   description: z.string().optional(),
+  dynamicToolDiscovery: z.boolean().optional(),
   mcpServerUuids: z.array(z.string()).optional(),
   user_id: z.string().nullable().optional(),
 });
@@ -40,6 +43,7 @@ export const NamespaceSchema = z.object({
   uuid: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  dynamicToolDiscovery: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),
   user_id: z.string().nullable(),
@@ -99,6 +103,7 @@ export const UpdateNamespaceRequestSchema = z.object({
   uuid: z.string(),
   name: z.string().min(1, "validation:namespaceName.required"),
   description: z.string().optional(),
+  dynamicToolDiscovery: z.boolean().optional(),
   mcpServerUuids: z.array(z.string()).optional(),
   user_id: z.string().nullable().optional(),
 });
@@ -253,6 +258,7 @@ export type UpdateNamespaceToolOverridesResponse = z.infer<
 export const NamespaceCreateInputSchema = z.object({
   name: z.string(),
   description: z.string().nullable().optional(),
+  dynamicToolDiscovery: z.boolean().optional(),
   mcpServerUuids: z.array(z.string()).optional(),
   user_id: z.string().nullable().optional(),
 });
@@ -261,6 +267,7 @@ export const NamespaceUpdateInputSchema = z.object({
   uuid: z.string(),
   name: z.string(),
   description: z.string().nullable().optional(),
+  dynamicToolDiscovery: z.boolean().optional(),
   mcpServerUuids: z.array(z.string()).optional(),
   user_id: z.string().nullable().optional(),
 });
@@ -305,6 +312,7 @@ export const DatabaseNamespaceSchema = z.object({
   uuid: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  dynamicToolDiscovery: z.boolean(),
   created_at: z.date(),
   updated_at: z.date(),
   user_id: z.string().nullable(),
