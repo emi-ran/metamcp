@@ -439,6 +439,26 @@ export class MetaMcpServerPool {
   }
 
   /**
+   * Send tools/list_changed to every connected client session of a namespace.
+   * Best effort: a session whose transport is gone is skipped.
+   */
+  notifyToolListChanged(namespaceUuid: string): void {
+    for (const [sessionId, instance] of Object.entries(this.activeServers)) {
+      if (
+        this.sessionToNamespace[sessionId] !== namespaceUuid ||
+        sessionId.startsWith("openapi_")
+      ) {
+        continue;
+      }
+      instance.server.sendToolListChanged().catch((error) => {
+        logger.debug(
+          `Could not send tools/list_changed to session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+    }
+  }
+
+  /**
    * Invalidate and refresh idle server for a specific namespace
    * This should be called when a namespace's MCP servers list changes
    */
@@ -447,6 +467,10 @@ export class MetaMcpServerPool {
     includeInactiveServers: boolean = false,
   ): Promise<void> {
     logger.info(`Invalidating idle server for namespace ${namespaceUuid}`);
+
+    // Running sessions keep their server instance, so tell them the tool list
+    // changed and let them re-fetch it (tools/list reads the DB on every call).
+    this.notifyToolListChanged(namespaceUuid);
 
     // Cleanup existing idle server if it exists
     const existingIdleServer = this.idleServers[namespaceUuid];

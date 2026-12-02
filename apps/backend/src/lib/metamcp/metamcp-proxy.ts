@@ -202,7 +202,7 @@ export const createServer = async (
       capabilities: {
         prompts: {},
         resources: {},
-        tools: {},
+        tools: { listChanged: true },
       },
       instructions: namespace?.description ?? undefined,
     },

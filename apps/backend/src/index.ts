@@ -143,6 +143,14 @@ const gracefulShutdown = async (signal: string) => {
   process.exit(0);
 };
 
+// MCP sessions live in memory, so a stray rejected promise (e.g. a failed
+// best-effort notification) must not take every client down: log and keep
+// serving. Uncaught exceptions are deliberately left to Node's default
+// (log and exit) because the process state is undefined after one.
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
+});
+
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
