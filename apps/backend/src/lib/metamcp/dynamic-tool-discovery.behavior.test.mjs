@@ -136,7 +136,7 @@ async function fixture({ dynamic = true, collision = false, failure, extra = fal
   await createServer('namespace-1', 'session', false);
   const run = (schema, params = {}) => handlers[schema]({ method: schema === 'ListToolsRequestSchema' ? 'tools/list' : 'tools/call', params });
   const call = (name, args = {}) => run('CallToolRequestSchema', { name, arguments: args });
-  const discover = args => call('metamcp_discover_server_1', args);
+  const discover = args => call('metamcp_discover_backend', args);
   const json = result => JSON.parse(result.content[0].text);
   return { run, call, discover, json, calls, audit, revoke: () => { allowed = false; deps.clearFilterCache?.(); }, setDynamic: value => { dynamic = value; } };
 }
@@ -153,7 +153,7 @@ test('normal mode retains individually advertised tools and calls', async () => 
 test('discovery exposes only authorized overridden names and fetches a single schema', async () => {
   const f = await fixture();
   const list = await f.run('ListToolsRequestSchema');
-  assert.deepEqual(list.tools.map(tool => tool.name).sort(), ['metamcp_call_tool', 'metamcp_discover_server_1']);
+  assert.deepEqual(list.tools.map(tool => tool.name).sort(), ['metamcp_call_tool', 'metamcp_discover_backend']);
   const found = f.json(await f.discover({ query: 'override', limit: 1 }));
   assert.deepEqual(found.tools, [{ name: 'backend__renamed', description: 'Override' }]);
   assert.equal('inputSchema' in found.tools[0], false);
@@ -223,7 +223,7 @@ test('same session observes discovery setting changes in both directions', async
   const f = await fixture({ dynamic: false, realMiddleware: true });
   assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name), ['backend__renamed']);
   f.setDynamic(true);
-  assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name).sort(), ['metamcp_call_tool', 'metamcp_discover_server_1']);
+  assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name).sort(), ['metamcp_call_tool', 'metamcp_discover_backend']);
   await f.call('metamcp_call_tool', { name: 'backend__renamed' });
   f.setDynamic(false);
   assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name), ['backend__renamed']);

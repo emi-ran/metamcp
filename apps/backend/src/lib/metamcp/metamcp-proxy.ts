@@ -829,8 +829,13 @@ export const createServer = async (
   const callToolWithMiddleware = auditCall(callToolWithoutAudit);
 
   const dynamicCallName = "metamcp_call_tool";
-  const discoveryName = (uuid: string) =>
-    `metamcp_discover_${uuid.replace(/-/g, "_")}`;
+  // Server names are already required to be unambiguous in the namespace, so
+  // they make a readable, stable tool name. Fall back to the UUID only when the
+  // name sanitizes to nothing.
+  const discoveryName = (uuid: string, serverName?: string | null) => {
+    const prefix = sanitizeName(serverName || "");
+    return `metamcp_discover_${prefix || uuid.replace(/-/g, "_")}`;
+  };
 
   // Always resolve the current active namespace membership and filtered tool
   // surface, rather than trusting names or schemas supplied by the caller.
@@ -881,7 +886,7 @@ export const createServer = async (
       }
       const name = params.name || uuid;
       tools.push({
-        name: discoveryName(uuid),
+        name: discoveryName(uuid, params.name),
         description: params.description?.trim() || `Discover available tools for ${name}.`,
         inputSchema: {
           type: "object",
@@ -971,7 +976,7 @@ export const createServer = async (
       }
 
       const { servers, prefixes, toolsByServer } = await dynamicSurface(dynamicListRequest(request.params._meta));
-      const serverEntry = Object.entries(servers).find(([uuid]) => discoveryName(uuid) === request.params.name);
+      const serverEntry = Object.entries(servers).find(([uuid, params]) => discoveryName(uuid, params.name) === request.params.name);
       if (!serverEntry || prefixes.get(sanitizeName(serverEntry[1].name || ""))?.length !== 1) throw new Error(`Unknown tool: ${request.params.name}`);
       const [uuid] = serverEntry;
       const tools = toolsByServer.get(uuid) ?? [];

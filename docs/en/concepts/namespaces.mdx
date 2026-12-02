@@ -79,8 +79,9 @@ Enable **Dynamic Tool Discovery** when creating or editing a namespace (API fiel
 advertising individual tools and their schemas as before.
 
 With discovery enabled, the endpoint advertises a discovery tool for each
-unambiguous active server, named `metamcp_discover_<server-uuid>` (hyphens in
-the server UUID become underscores), and a shared `metamcp_call_tool`. Call a
+unambiguous active server, named `metamcp_discover_<server-name>` (the server name with characters other
+than letters, digits, `_` and `-` removed; the server UUID with hyphens turned
+into underscores is used only if nothing remains), and a shared `metamcp_call_tool`. Call a
 discovery tool with an optional `query`, `limit` (1–100), and numeric offset string `cursor` to browse
 authorized tool names and descriptions. Use its returned `nextCursor` for the
 next page. Supply `toolName` with the exact exposed name to retrieve that tool's
