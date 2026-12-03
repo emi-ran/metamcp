@@ -136,7 +136,7 @@ async function fixture({ dynamic = true, collision = false, failure, extra = fal
   await createServer('namespace-1', 'session', false);
   const run = (schema, params = {}) => handlers[schema]({ method: schema === 'ListToolsRequestSchema' ? 'tools/list' : 'tools/call', params });
   const call = (name, args = {}) => run('CallToolRequestSchema', { name, arguments: args });
-  const discover = args => call('metamcp_discover_backend', args);
+  const discover = args => call('metamcp_discover', { server: 'backend', ...args });
   const json = result => JSON.parse(result.content[0].text);
   return { run, call, discover, json, calls, audit, revoke: () => { allowed = false; deps.clearFilterCache?.(); }, setDynamic: value => { dynamic = value; } };
 }
@@ -153,7 +153,7 @@ test('normal mode retains individually advertised tools and calls', async () => 
 test('discovery exposes only authorized overridden names and fetches a single schema', async () => {
   const f = await fixture();
   const list = await f.run('ListToolsRequestSchema');
-  assert.deepEqual(list.tools.map(tool => tool.name).sort(), ['metamcp_call_tool', 'metamcp_discover_backend']);
+  assert.deepEqual(list.tools.map(tool => tool.name).sort(), ['metamcp_call_tool', 'metamcp_discover']);
   const found = f.json(await f.discover({ query: 'override', limit: 1 }));
   assert.deepEqual(found.tools, [{ name: 'backend__renamed', description: 'Override' }]);
   assert.equal('inputSchema' in found.tools[0], false);
@@ -189,7 +189,7 @@ test('shared call routes overrides and rechecks authorization on every call', as
 
 test('colliding server names cannot be discovered or called', async () => {
   const f = await fixture({ collision: true });
-  await assert.rejects(f.run('ListToolsRequestSchema'), /ambiguous|collision/i);
+  assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name).sort(), ['metamcp_call_tool', 'metamcp_discover']);
   await assert.rejects(f.discover({}));
   await assert.rejects(f.call('metamcp_call_tool', { name: 'backend__renamed' }));
   assert.equal(f.calls.filter(call => call.method === 'tools/call').length, 0);
@@ -223,7 +223,7 @@ test('same session observes discovery setting changes in both directions', async
   const f = await fixture({ dynamic: false, realMiddleware: true });
   assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name), ['backend__renamed']);
   f.setDynamic(true);
-  assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name).sort(), ['metamcp_call_tool', 'metamcp_discover_backend']);
+  assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name).sort(), ['metamcp_call_tool', 'metamcp_discover']);
   await f.call('metamcp_call_tool', { name: 'backend__renamed' });
   f.setDynamic(false);
   assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name), ['backend__renamed']);
@@ -232,7 +232,7 @@ test('same session observes discovery setting changes in both directions', async
 
 test('inactive same-name server fails closed rather than routing ambiguously', async () => {
   const f = await fixture({ inactiveCollision: true, realMiddleware: true });
-  await assert.rejects(f.run('ListToolsRequestSchema'), /ambiguous|collision/i);
+  assert.deepEqual((await f.run('ListToolsRequestSchema')).tools.map(t => t.name).sort(), ['metamcp_call_tool', 'metamcp_discover']);
   await assert.rejects(f.discover({}), /ambiguous|collision/i);
   await assert.rejects(f.call('metamcp_call_tool', { name: 'backend__renamed' }), /ambiguous|collision/i);
   assert.equal(f.calls.filter(call => call.method === 'tools/call').length, 0);
@@ -244,4 +244,13 @@ test('active same-name collision is rejected with real identity and audit middle
   await assert.rejects(f.call('metamcp_call_tool', { name: 'backend__renamed' }));
   assert.ok(f.audit.some(entry => entry.toolName === 'backend__renamed' && entry.status === 'ERROR'));
   assert.equal(f.calls.filter(call => call.method === 'tools/call').length, 0);
+});
+
+test('discover without arguments lists current servers', async () => {
+  const f = await fixture();
+  const listed = f.json(await f.call('metamcp_discover', {}));
+  assert.deepEqual(listed.servers.map(server => [server.name, server.toolCount]), [['backend', 1]]);
+  const inferred = f.json(await f.call('metamcp_discover', { toolName: 'backend__renamed' }));
+  assert.equal(inferred.name, 'backend__renamed');
+  await assert.rejects(f.call('metamcp_discover', { server: 'missing' }), /Unknown server/);
 });

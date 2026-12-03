@@ -829,13 +829,9 @@ export const createServer = async (
   const callToolWithMiddleware = auditCall(callToolWithoutAudit);
 
   const dynamicCallName = "metamcp_call_tool";
-  // Server names are already required to be unambiguous in the namespace, so
-  // they make a readable, stable tool name. Fall back to the UUID only when the
-  // name sanitizes to nothing.
-  const discoveryName = (uuid: string, serverName?: string | null) => {
-    const prefix = sanitizeName(serverName || "");
-    return `metamcp_discover_${prefix || uuid.replace(/-/g, "_")}`;
-  };
+  // One fixed discovery tool: the advertised tool list never changes when
+  // servers are added or removed, so clients never need to refresh it.
+  const discoverName = "metamcp_discover";
 
   // Always resolve the current active namespace membership and filtered tool
   // surface, rather than trusting names or schemas supplied by the caller.
@@ -875,31 +871,23 @@ export const createServer = async (
   const dynamicListRequest = (meta?: Record<string, unknown>) =>
     ({ method: "tools/list", params: meta ? { _meta: meta } : {} }) as Parameters<ListToolsHandler>[0];
 
-  const dynamicTools = async () => {
-    const servers = await getMcpServers(namespaceUuid, false);
-    const tools: Tool[] = [];
-    for (const [uuid, params] of Object.entries(servers)) {
-      const prefix = sanitizeName(params.name || "");
-      const resolved = await resolveNamespaceServer(prefix, namespaceUuid);
-      if (resolved?.uuid !== uuid) {
-        throw new Error(`Ambiguous server name in namespace: ${prefix}`);
-      }
-      const name = params.name || uuid;
-      tools.push({
-        name: discoveryName(uuid, params.name),
-        description: params.description?.trim() || `Discover available tools for ${name}.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            query: { type: "string", description: "Search tool names and descriptions." },
-            cursor: { type: "string", description: "Offset returned by a previous page." },
-            limit: { type: "integer", minimum: 1, maximum: 100 },
-            toolName: { type: "string", description: "Return the complete schema for this exact tool name." },
-          },
+  const dynamicTools = async (): Promise<Tool[]> => [
+    {
+      name: discoverName,
+      description:
+        "Discover the servers and tools available here. Call without arguments to list servers; pass `server` to list its tools, and `server` with `toolName` to get one tool's full input schema.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          server: { type: "string", description: "Server name from the server list." },
+          query: { type: "string", description: "Search tool names and descriptions." },
+          cursor: { type: "string", description: "Offset returned by a previous page." },
+          limit: { type: "integer", minimum: 1, maximum: 100 },
+          toolName: { type: "string", description: "Return the complete schema for this exact tool name." },
         },
-      });
-    }
-    tools.push({
+      },
+    },
+    {
       name: dynamicCallName,
       description: "Call an available tool by its discovered name.",
       inputSchema: {
@@ -910,9 +898,8 @@ export const createServer = async (
         },
         required: ["name"],
       },
-    });
-    return tools;
-  };
+    },
+  ];
 
   // Set up the handlers with middleware
   server.setRequestHandler(ListToolsRequestSchema, async (request) => {
@@ -975,26 +962,40 @@ export const createServer = async (
         })(targetRequest, handlerContext);
       }
 
-      const { servers, prefixes, toolsByServer } = await dynamicSurface(dynamicListRequest(request.params._meta));
-      const serverEntry = Object.entries(servers).find(([uuid, params]) => discoveryName(uuid, params.name) === request.params.name);
-      if (!serverEntry || prefixes.get(sanitizeName(serverEntry[1].name || ""))?.length !== 1) throw new Error(`Unknown tool: ${request.params.name}`);
-      const [uuid] = serverEntry;
-      const tools = toolsByServer.get(uuid) ?? [];
-      if (args.toolName !== undefined) {
-        if (typeof args.toolName !== "string") throw new Error("Invalid toolName");
-        const matches = tools.filter((tool) => tool.name === args.toolName);
-        if (matches.length !== 1) throw new Error(`Unknown or inaccessible tool: ${args.toolName}`);
-        return { content: [{ type: "text" as const, text: JSON.stringify(matches[0]) }] };
-      }
+      if (request.params.name !== discoverName) throw new Error(`Unknown tool: ${request.params.name}`);
+      if (args.server !== undefined && typeof args.server !== "string") throw new Error("Invalid server");
+      if (args.toolName !== undefined && typeof args.toolName !== "string") throw new Error("Invalid toolName");
       if (args.query !== undefined && typeof args.query !== "string") throw new Error("Invalid query");
       if (args.cursor !== undefined && (typeof args.cursor !== "string" || !/^(0|[1-9]\d*)$/.test(args.cursor) || !Number.isSafeInteger(Number(args.cursor)))) throw new Error("Invalid cursor");
       if (args.limit !== undefined && (typeof args.limit !== "number" || !Number.isInteger(args.limit) || args.limit < 1 || args.limit > 100)) throw new Error("Invalid limit");
+      const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
+
+      const { servers, prefixes, toolsByServer } = await dynamicSurface(dynamicListRequest(request.params._meta));
+      const serverName = (args.server as string | undefined) ??
+        (args.toolName ? parseToolName(args.toolName as string)?.serverName : undefined);
+      if (!serverName) {
+        return text({
+          servers: Object.entries(servers).map(([uuid, params]) => ({
+            name: sanitizeName(params.name || "") || uuid,
+            description: params.description?.trim() || undefined,
+            toolCount: toolsByServer.get(uuid)?.length ?? 0,
+          })),
+        });
+      }
+      const ids = prefixes.get(serverName);
+      if (!ids || ids.length !== 1) throw new Error(`Unknown server: ${serverName}`);
+      const tools = toolsByServer.get(ids[0]) ?? [];
+      if (args.toolName !== undefined) {
+        const matches = tools.filter((tool) => tool.name === args.toolName);
+        if (matches.length !== 1) throw new Error(`Unknown or inaccessible tool: ${args.toolName}`);
+        return text(matches[0]);
+      }
       const query = (args.query as string | undefined)?.toLowerCase() ?? "";
       const filtered = tools.filter((tool) => `${tool.name} ${tool.description ?? ""}`.toLowerCase().includes(query));
       const offset = Number(args.cursor ?? 0);
       const limit = (args.limit as number | undefined) ?? 20;
       const page = filtered.slice(offset, offset + limit).map(({ name, description }) => ({ name, description: (description ?? "").slice(0, 300) }));
-      return { content: [{ type: "text" as const, text: JSON.stringify({ tools: page, ...(offset + limit < filtered.length ? { nextCursor: String(offset + limit) } : {}) }) }] };
+      return text({ tools: page, ...(offset + limit < filtered.length ? { nextCursor: String(offset + limit) } : {}) });
     }
     return await callToolWithMiddleware(request, handlerContext);
   });
