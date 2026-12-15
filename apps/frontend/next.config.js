@@ -4,6 +4,25 @@ const nextConfig = {
   experimental: {
     proxyTimeout: 1000 * 120,
   },
+  typescript: {
+    // Type checking costs ~30s of every image build. CI/devs run
+    // `tsc --noEmit` before pushing; do not rely on the build to catch types.
+    ignoreBuildErrors: true,
+  },
+  // Skip build-only tooling when tracing the standalone output; it is never
+  // loaded at runtime and slows the "Collecting build traces" step.
+  outputFileTracingExcludes: {
+    "*": [
+      "**/node_modules/@swc/core*/**",
+      "**/node_modules/@esbuild/**",
+      "**/node_modules/esbuild/**",
+      "**/node_modules/typescript/**",
+      "**/node_modules/.pnpm/typescript@*/**",
+      "**/node_modules/.pnpm/@swc+core*/**",
+      "**/node_modules/.pnpm/@esbuild+*/**",
+      "**/node_modules/.pnpm/esbuild@*/**",
+    ],
+  },
   eslint: {
     // `next build` lint only emits warnings for this repo and costs ~40s of
     // every image build. Type checking stays enabled; run ESLint separately.
