@@ -3,7 +3,7 @@ import {
   NamespaceToolOverridesUpdate,
   NamespaceToolStatusUpdate,
 } from "@repo/zod-types";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "../index";
 import {
@@ -50,7 +50,10 @@ export class NamespaceMappingsRepository {
   async bulkUpdateToolStatusByNamespace(
     namespaceUuid: string,
     status: "ACTIVE" | "INACTIVE",
+    toolUuids?: string[],
   ) {
+    if (toolUuids && toolUuids.length === 0) return [];
+
     const updatedMappings = await db
       .update(namespaceToolMappingsTable)
       .set({
@@ -59,6 +62,9 @@ export class NamespaceMappingsRepository {
       .where(
         and(
           eq(namespaceToolMappingsTable.namespace_uuid, namespaceUuid),
+          toolUuids
+            ? inArray(namespaceToolMappingsTable.tool_uuid, toolUuids)
+            : undefined,
           sql`EXISTS (
             SELECT 1
             FROM ${namespaceServerMappingsTable}

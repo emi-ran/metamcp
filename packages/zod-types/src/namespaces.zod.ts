@@ -161,6 +161,8 @@ export const UpdateNamespaceToolStatusResponseSchema = z.object({
 export const BulkUpdateNamespaceToolStatusRequestSchema = z.object({
   namespaceUuid: z.string().uuid(),
   status: ToolStatusEnum,
+  // When set, only these tools are updated (e.g. the current search results).
+  toolUuids: z.array(z.string().uuid()).max(10000).optional(),
 });
 
 export const BulkUpdateNamespaceToolStatusResponseSchema = z.object({

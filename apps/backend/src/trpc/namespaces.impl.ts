@@ -670,6 +670,7 @@ export const namespacesImplementations = {
         await namespaceMappingsRepository.bulkUpdateToolStatusByNamespace(
           input.namespaceUuid,
           input.status,
+          input.toolUuids,
         );
 
       metaMcpServerPool

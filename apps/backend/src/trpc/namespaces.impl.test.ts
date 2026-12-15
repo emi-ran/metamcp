@@ -150,6 +150,39 @@ describe("Bulk update namespace tool status", () => {
     });
   });
 
+  it("passes the tool list through so only those tools are updated", async () => {
+    const toolUuid = "223e4567-e89b-12d3-a456-426614174001";
+    vi.mocked(namespacesRepository.findByUuid).mockResolvedValueOnce({
+      uuid: "123e4567-e89b-12d3-a456-426614174000",
+      name: "Test Namespace",
+      description: null,
+      created_at: new Date(),
+      updated_at: new Date(),
+      user_id: "user-1",
+      dynamicToolDiscovery: false,
+    });
+    vi.mocked(
+      namespaceMappingsRepository.bulkUpdateToolStatusByNamespace,
+    ).mockResolvedValueOnce([]);
+
+    await namespacesImplementations.bulkUpdateToolStatus(
+      {
+        namespaceUuid: "123e4567-e89b-12d3-a456-426614174000",
+        status: ToolStatusEnum.enum.INACTIVE,
+        toolUuids: [toolUuid],
+      },
+      "user-1",
+    );
+
+    expect(
+      namespaceMappingsRepository.bulkUpdateToolStatusByNamespace,
+    ).toHaveBeenCalledWith(
+      "123e4567-e89b-12d3-a456-426614174000",
+      "INACTIVE",
+      [toolUuid],
+    );
+  });
+
   it("successfully updates all tools in namespace for owner", async () => {
     vi.mocked(namespacesRepository.findByUuid).mockResolvedValueOnce({
       uuid: "123e4567-e89b-12d3-a456-426614174000",
@@ -208,6 +241,7 @@ describe("Bulk update namespace tool status", () => {
     ).toHaveBeenCalledWith(
       "123e4567-e89b-12d3-a456-426614174000",
       "ACTIVE",
+      undefined,
     );
     expect(metaMcpServerPool.invalidateIdleServer).toHaveBeenCalledWith(
       "123e4567-e89b-12d3-a456-426614174000",

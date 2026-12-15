@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CodeBlock } from "@/components/ui/code-block";
 import {
   DropdownMenu,
@@ -179,6 +180,13 @@ export function EnhancedNamespaceToolsTable({
   // Get tRPC utils for cache invalidation
   const utils = trpc.useUtils();
 
+  // Optimistic status per tool uuid so rapid toggles never block each other.
+  const [pendingStatus, setPendingStatus] = useState<
+    Map<string, "ACTIVE" | "INACTIVE">
+  >(new Map());
+  // Tools picked with the row checkboxes for a bulk enable/disable.
+  const [selectedTools, setSelectedTools] = useState<Set<string>>(new Set());
+
   const [confirmBulkAction, setConfirmBulkAction] = useState<
     "ACTIVE" | "INACTIVE" | null
   >(null);
@@ -262,7 +270,7 @@ export function EnhancedNamespaceToolsTable({
     });
 
   // Combine and enhance tools from both sources
-  const enhancedTools: EnhancedNamespaceTool[] = useMemo(() => {
+  const baseTools: EnhancedNamespaceTool[] = useMemo(() => {
     const toolMap = new Map<string, EnhancedNamespaceTool>();
 
     // Create a map of server names to their status for quick lookup
@@ -402,6 +410,17 @@ export function EnhancedNamespaceToolsTable({
     return Array.from(toolMap.values());
   }, [savedTools, mcpTools, servers]);
 
+  const enhancedTools: EnhancedNamespaceTool[] = useMemo(
+    () =>
+      pendingStatus.size === 0
+        ? baseTools
+        : baseTools.map((tool) => {
+            const pending = tool.uuid ? pendingStatus.get(tool.uuid) : undefined;
+            return pending ? { ...tool, status: pending } : tool;
+          }),
+    [baseTools, pendingStatus],
+  );
+
   // Handle status toggle (only for saved tools)
   const handleStatusToggle = async (tool: EnhancedNamespaceTool) => {
     if (!tool.sources.saved || !tool.uuid || !tool.serverUuid) {
@@ -410,21 +429,37 @@ export function EnhancedNamespaceToolsTable({
     }
 
     // Don't allow toggles during session initialization
-    if (sessionInitializing || updateToolStatusMutation.isPending) {
+    if (sessionInitializing) {
       return;
     }
 
+    const toolUuid = tool.uuid;
     const newStatus =
       tool.status === ToolStatusEnum.enum.ACTIVE
         ? ToolStatusEnum.enum.INACTIVE
         : ToolStatusEnum.enum.ACTIVE;
 
-    updateToolStatusMutation.mutate({
-      namespaceUuid,
-      toolUuid: tool.uuid,
-      serverUuid: tool.serverUuid,
-      status: newStatus,
-    });
+    // Show the new state immediately; several toggles may be in flight at once.
+    setPendingStatus((prev) => new Map(prev).set(toolUuid, newStatus));
+    try {
+      await updateToolStatusMutation.mutateAsync({
+        namespaceUuid,
+        toolUuid,
+        serverUuid: tool.serverUuid,
+        status: newStatus,
+      });
+    } catch {
+      // The mutation's onError already reports the failure.
+    } finally {
+      await utils.frontend.namespaces.getTools.invalidate({ namespaceUuid });
+      setPendingStatus((prev) => {
+        // Keep the entry if a newer toggle of the same tool is still pending.
+        if (prev.get(toolUuid) !== newStatus) return prev;
+        const next = new Map(prev);
+        next.delete(toolUuid);
+        return next;
+      });
+    }
   };
 
   // Handle tool overrides update (only for saved tools)
@@ -832,11 +867,61 @@ export function EnhancedNamespaceToolsTable({
   const isBulkMutating =
     sessionInitializing || bulkUpdateToolStatusMutation.isPending;
 
+  // With a search or status filter active, "Enable/Disable All" applies only to
+  // the tools currently listed, not to the whole namespace.
+  const isFiltered = searchTerm.trim() !== "" || statusFilter !== "ALL";
+  const scopedToolUuids = isFiltered
+    ? filteredAndSortedTools
+        .filter((tool) => tool.sources.saved && tool.uuid)
+        .map((tool) => tool.uuid as string)
+    : undefined;
+  const bulkTargetCount = scopedToolUuids
+    ? scopedToolUuids.length
+    : activeSavedToolsCount;
+
+  const selectableUuids = filteredAndSortedTools
+    .filter((tool) => tool.sources.saved && tool.uuid)
+    .map((tool) => tool.uuid as string);
+  const selectedVisibleCount = selectableUuids.filter((uuid) =>
+    selectedTools.has(uuid),
+  ).length;
+  const allVisibleSelected =
+    selectableUuids.length > 0 && selectedVisibleCount === selectableUuids.length;
+
+  const toggleToolSelection = (uuid: string) => {
+    setSelectedTools((prev) => {
+      const next = new Set(prev);
+      if (next.has(uuid)) next.delete(uuid);
+      else next.add(uuid);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedTools((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) selectableUuids.forEach((uuid) => next.delete(uuid));
+      else selectableUuids.forEach((uuid) => next.add(uuid));
+      return next;
+    });
+  };
+
+  const handleBulkSelected = (status: "ACTIVE" | "INACTIVE") => {
+    if (selectedTools.size === 0) return;
+    bulkUpdateToolStatusMutation.mutate({
+      namespaceUuid,
+      status,
+      toolUuids: Array.from(selectedTools),
+    });
+    setSelectedTools(new Set());
+  };
+
   const handleConfirmBulk = () => {
     if (!confirmBulkAction) return;
     bulkUpdateToolStatusMutation.mutate({
       namespaceUuid,
       status: confirmBulkAction,
+      toolUuids: scopedToolUuids,
     });
     setConfirmBulkAction(null);
   };
@@ -850,7 +935,7 @@ export function EnhancedNamespaceToolsTable({
             variant="outline"
             size="sm"
             onClick={() => setConfirmBulkAction("ACTIVE")}
-            disabled={isBulkMutating || activeSavedToolsCount === 0}
+            disabled={isBulkMutating || bulkTargetCount === 0}
             className="text-xs"
           >
             {t("namespaces:toolManagement.enableAll")}
@@ -859,7 +944,7 @@ export function EnhancedNamespaceToolsTable({
             variant="outline"
             size="sm"
             onClick={() => setConfirmBulkAction("INACTIVE")}
-            disabled={isBulkMutating || activeSavedToolsCount === 0}
+            disabled={isBulkMutating || bulkTargetCount === 0}
             className="text-xs"
           >
             {t("namespaces:toolManagement.disableAll")}
@@ -918,6 +1003,42 @@ export function EnhancedNamespaceToolsTable({
         </div>
       </div>
 
+      {selectedTools.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-2">
+          <span className="text-sm text-muted-foreground">
+            {t("namespaces:toolManagement.selectedCount", {
+              count: selectedTools.size,
+            })}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs"
+            disabled={isBulkMutating}
+            onClick={() => handleBulkSelected("ACTIVE")}
+          >
+            {t("namespaces:toolManagement.enableSelected")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs"
+            disabled={isBulkMutating}
+            onClick={() => handleBulkSelected("INACTIVE")}
+          >
+            {t("namespaces:toolManagement.disableSelected")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs"
+            onClick={() => setSelectedTools(new Set())}
+          >
+            {t("namespaces:toolManagement.clearSelection")}
+          </Button>
+        </div>
+      )}
+
       {/* Confirmation Dialog for Bulk Action */}
       <AlertDialog
         open={confirmBulkAction !== null}
@@ -934,12 +1055,18 @@ export function EnhancedNamespaceToolsTable({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmBulkAction === "ACTIVE"
-                ? t("namespaces:toolManagement.confirmEnableAllDescription", {
-                    count: activeSavedToolsCount,
-                  })
-                : t("namespaces:toolManagement.confirmDisableAllDescription", {
-                    count: activeSavedToolsCount,
-                  })}
+                ? t(
+                    isFiltered
+                      ? "namespaces:toolManagement.confirmEnableFilteredDescription"
+                      : "namespaces:toolManagement.confirmEnableAllDescription",
+                    { count: bulkTargetCount },
+                  )
+                : t(
+                    isFiltered
+                      ? "namespaces:toolManagement.confirmDisableFilteredDescription"
+                      : "namespaces:toolManagement.confirmDisableAllDescription",
+                    { count: bulkTargetCount },
+                  )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1006,6 +1133,20 @@ export function EnhancedNamespaceToolsTable({
             <Table className="min-w-full">
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-[40px]">
+                    <Checkbox
+                      checked={
+                        allVisibleSelected
+                          ? true
+                          : selectedVisibleCount > 0
+                            ? "indeterminate"
+                            : false
+                      }
+                      onCheckedChange={toggleSelectAllVisible}
+                      disabled={selectableUuids.length === 0}
+                      aria-label="Select all listed tools"
+                    />
+                  </TableHead>
                   <TableHead className="w-[40px]"></TableHead>
                   <TableHead className="min-w-[150px] w-[200px]">
                     <Button
@@ -1068,8 +1209,7 @@ export function EnhancedNamespaceToolsTable({
                   const toolId = getToolId(tool);
                   const isExpanded = expandedRows.has(toolId);
                   const parameters = getToolParameters(tool);
-                  const isToggling =
-                    sessionInitializing || updateToolStatusMutation.isPending;
+                  const isToggling = sessionInitializing;
                   const hasNameOverride = Boolean(tool.overrideName);
                   const hasTitleOverride =
                     tool.overrideTitle !== null &&
@@ -1128,6 +1268,17 @@ export function EnhancedNamespaceToolsTable({
                     <React.Fragment key={toolId}>
                       {/* Main row */}
                       <TableRow className="group">
+                        <TableCell className="w-[40px]">
+                          {tool.sources.saved && tool.uuid ? (
+                            <Checkbox
+                              checked={selectedTools.has(tool.uuid)}
+                              onCheckedChange={() =>
+                                toggleToolSelection(tool.uuid as string)
+                              }
+                              aria-label={`Select ${tool.name}`}
+                            />
+                          ) : null}
+                        </TableCell>
                         <TableCell className="w-[40px]">
                           <Button
                             variant="ghost"
@@ -1315,7 +1466,7 @@ export function EnhancedNamespaceToolsTable({
                       {/* Expanded details row */}
                       {isExpanded && (
                         <TableRow>
-                          <TableCell colSpan={8} className="bg-muted/50">
+                          <TableCell colSpan={9} className="bg-muted/50">
                             <div className="py-4 space-y-4">
                               {/* Tool Override Editing */}
                               {editingOverrides.has(toolId) &&
