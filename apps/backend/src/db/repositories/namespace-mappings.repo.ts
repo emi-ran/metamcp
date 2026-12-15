@@ -176,7 +176,8 @@ export class NamespaceMappingsRepository {
       status: (mapping.status || "ACTIVE") as "ACTIVE" | "INACTIVE",
     }));
 
-    // Upsert the mappings - if they exist, update the status; if not, insert them
+    // Insert missing mappings. Existing rows keep their status: a refresh must
+    // never re-enable tools the user disabled in the namespace.
     return await db
       .insert(namespaceToolMappingsTable)
       .values(mappingsToInsert)
@@ -186,7 +187,6 @@ export class NamespaceMappingsRepository {
           namespaceToolMappingsTable.tool_uuid,
         ],
         set: {
-          status: sql`excluded.status`,
           mcp_server_uuid: sql`excluded.mcp_server_uuid`,
         },
       })

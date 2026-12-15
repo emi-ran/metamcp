@@ -39,6 +39,15 @@ export const CreateNamespaceRequestSchema = z.object({
   user_id: z.string().nullable().optional(),
 });
 
+export const DuplicateNamespaceRequestSchema = z.object({
+  uuid: z.string().uuid(),
+  name: z
+    .string()
+    .min(1, "validation:namespaceName.required")
+    .max(128)
+    .regex(/^[a-zA-Z0-9_-]+$/, "Use only letters, numbers, - and _"),
+});
+
 export const NamespaceSchema = z.object({
   uuid: z.string(),
   name: z.string(),

@@ -79,6 +79,75 @@ export class NamespacesRepository {
     return createdNamespace;
   }
 
+  // Copy a namespace with its server and tool mappings (status and overrides).
+  // Endpoints and API keys are not copied; they reference the original.
+  async duplicate(input: {
+    sourceUuid: string;
+    name: string;
+    user_id: string;
+  }): Promise<DatabaseNamespace> {
+    const created = await db.transaction(async (tx) => {
+      const [source] = await tx
+        .select()
+        .from(namespacesTable)
+        .where(eq(namespacesTable.uuid, input.sourceUuid))
+        .limit(1);
+      if (!source) {
+        throw new Error("Namespace not found");
+      }
+
+      const [copy] = await tx
+        .insert(namespacesTable)
+        .values({
+          name: input.name,
+          description: source.description,
+          dynamicToolDiscovery: source.dynamicToolDiscovery,
+          user_id: input.user_id,
+        })
+        .returning();
+      if (!copy) {
+        throw new Error("Failed to create namespace");
+      }
+
+      const serverMappings = await tx
+        .select()
+        .from(namespaceServerMappingsTable)
+        .where(eq(namespaceServerMappingsTable.namespace_uuid, source.uuid));
+      if (serverMappings.length > 0) {
+        await tx.insert(namespaceServerMappingsTable).values(
+          serverMappings.map((mapping) => ({
+            namespace_uuid: copy.uuid,
+            mcp_server_uuid: mapping.mcp_server_uuid,
+            status: mapping.status,
+          })),
+        );
+      }
+
+      const toolMappings = await tx
+        .select()
+        .from(namespaceToolMappingsTable)
+        .where(eq(namespaceToolMappingsTable.namespace_uuid, source.uuid));
+      if (toolMappings.length > 0) {
+        await tx.insert(namespaceToolMappingsTable).values(
+          toolMappings.map((mapping) => ({
+            namespace_uuid: copy.uuid,
+            tool_uuid: mapping.tool_uuid,
+            mcp_server_uuid: mapping.mcp_server_uuid,
+            status: mapping.status,
+            override_name: mapping.override_name,
+            override_title: mapping.override_title,
+            override_description: mapping.override_description,
+            override_annotations: mapping.override_annotations,
+          })),
+        );
+      }
+
+      return copy;
+    });
+    await provisionGoogleWorkspace(created.uuid);
+    return created;
+  }
+
   async findAll(): Promise<DatabaseNamespace[]> {
     return await db
       .select({

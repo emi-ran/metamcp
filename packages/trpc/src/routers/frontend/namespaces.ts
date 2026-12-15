@@ -4,6 +4,7 @@ import {
   CreateNamespaceRequestSchema,
   CreateNamespaceResponseSchema,
   DeleteNamespaceResponseSchema,
+  DuplicateNamespaceRequestSchema,
   GetNamespaceResponseSchema,
   GetNamespaceToolsRequestSchema,
   GetNamespaceToolsResponseSchema,
@@ -30,6 +31,10 @@ export const createNamespacesRouter = (
   implementations: {
     create: (
       input: z.infer<typeof CreateNamespaceRequestSchema>,
+      userId: string,
+    ) => Promise<z.infer<typeof CreateNamespaceResponseSchema>>;
+    duplicate: (
+      input: z.infer<typeof DuplicateNamespaceRequestSchema>,
       userId: string,
     ) => Promise<z.infer<typeof CreateNamespaceResponseSchema>>;
     list: (
@@ -107,6 +112,14 @@ export const createNamespacesRouter = (
       .output(CreateNamespaceResponseSchema)
       .mutation(async ({ input, ctx }) => {
         return await implementations.create(input, ctx.user.id);
+      }),
+
+    // Protected: Duplicate a namespace with its server/tool status and overrides
+    duplicate: protectedProcedure
+      .input(DuplicateNamespaceRequestSchema)
+      .output(CreateNamespaceResponseSchema)
+      .mutation(async ({ input, ctx }) => {
+        return await implementations.duplicate(input, ctx.user.id);
       }),
 
     // Protected: Delete namespace

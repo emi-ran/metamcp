@@ -4,6 +4,7 @@ import {
   CreateNamespaceRequestSchema,
   CreateNamespaceResponseSchema,
   DeleteNamespaceResponseSchema,
+  DuplicateNamespaceRequestSchema,
   GetNamespaceResponseSchema,
   GetNamespaceToolsRequestSchema,
   GetNamespaceToolsResponseSchema,
@@ -118,6 +119,61 @@ export const namespacesImplementations = {
         success: false as const,
         message:
           error instanceof Error ? error.message : "Internal server error",
+      };
+    }
+  },
+
+  duplicate: async (
+    input: z.infer<typeof DuplicateNamespaceRequestSchema>,
+    userId: string,
+  ): Promise<z.infer<typeof CreateNamespaceResponseSchema>> => {
+    try {
+      const source = await namespacesRepository.findByUuid(input.uuid);
+      if (!source) {
+        return { success: false as const, message: "Namespace not found" };
+      }
+      // Own or public namespaces can be copied; the copy is always private.
+      if (source.user_id && source.user_id !== userId) {
+        return {
+          success: false as const,
+          message:
+            "Access denied: You can only duplicate namespaces you own or public namespaces",
+        };
+      }
+
+      const result = await namespacesRepository.duplicate({
+        sourceUuid: input.uuid,
+        name: input.name,
+        user_id: userId,
+      });
+
+      metaMcpServerPool
+        .ensureIdleServerForNewNamespace(result.uuid)
+        .catch((error) => {
+          logger.error(
+            `Error ensuring idle MetaMCP server for duplicated namespace ${result.uuid}:`,
+            error,
+          );
+        });
+
+      return {
+        success: true as const,
+        data: NamespacesSerializer.serializeNamespace(result),
+        message: "Namespace duplicated successfully",
+      };
+    } catch (error) {
+      logger.error("Error duplicating namespace:", error);
+      const duplicateName =
+        typeof error === "object" &&
+        error !== null &&
+        JSON.stringify(error).includes("namespaces_name_user_unique_idx");
+      return {
+        success: false as const,
+        message: duplicateName
+          ? "A namespace with this name already exists"
+          : error instanceof Error
+            ? error.message
+            : "Internal server error",
       };
     }
   },

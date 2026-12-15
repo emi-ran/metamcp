@@ -13,6 +13,7 @@ vi.mock("../db/repositories", () => ({
   namespacesRepository: {
     findByUuid: vi.fn(),
     create: vi.fn(),
+    duplicate: vi.fn(),
     findAllAccessibleToUser: vi.fn(),
     findByUuidWithServers: vi.fn(),
     update: vi.fn(),
@@ -464,5 +465,41 @@ describe("Namespace tool refresh server authorization", () => {
     expect(result.success).toBe(true);
     expect(toolsRepository.bulkUpsert).toHaveBeenCalledWith(expect.objectContaining({ mcpServerUuid: serverUuid }));
     expect(namespaceMappingsRepository.bulkUpsertNamespaceToolMappings).toHaveBeenCalled();
+  });
+});
+
+describe("duplicate namespace", () => {
+  const sourceUuid = "11111111-1111-4111-8111-111111111111";
+  const base = {
+    uuid: sourceUuid,
+    name: "work",
+    description: null,
+    dynamicToolDiscovery: false,
+    created_at: new Date(),
+    updated_at: new Date(),
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("rejects another user's namespace before copying", async () => {
+    vi.mocked(namespacesRepository.findByUuid).mockResolvedValueOnce({ ...base, user_id: "other-user" } as never);
+    const result = await namespacesImplementations.duplicate({ uuid: sourceUuid, name: "work-copy" }, "user-1");
+    expect(result.success).toBe(false);
+    expect(namespacesRepository.duplicate).not.toHaveBeenCalled();
+  });
+
+  it("copies an owned namespace for the caller", async () => {
+    vi.mocked(namespacesRepository.findByUuid).mockResolvedValueOnce({ ...base, user_id: "user-1" } as never);
+    vi.mocked(namespacesRepository.duplicate).mockResolvedValueOnce({ ...base, uuid: "22222222-2222-4222-8222-222222222222", name: "work-copy", user_id: "user-1" } as never);
+    const result = await namespacesImplementations.duplicate({ uuid: sourceUuid, name: "work-copy" }, "user-1");
+    expect(result.success).toBe(true);
+    expect(namespacesRepository.duplicate).toHaveBeenCalledWith({ sourceUuid, name: "work-copy", user_id: "user-1" });
+  });
+
+  it("reports a duplicate name clearly", async () => {
+    vi.mocked(namespacesRepository.findByUuid).mockResolvedValueOnce({ ...base, user_id: "user-1" } as never);
+    vi.mocked(namespacesRepository.duplicate).mockRejectedValueOnce({ constraint: "namespaces_name_user_unique_idx" });
+    const result = await namespacesImplementations.duplicate({ uuid: sourceUuid, name: "work" }, "user-1");
+    expect(result).toMatchObject({ success: false, message: "A namespace with this name already exists" });
   });
 });

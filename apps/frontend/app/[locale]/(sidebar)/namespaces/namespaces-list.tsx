@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-table";
 import {
   ArrowUpDown,
+  Copy,
   Eye,
   MoreHorizontal,
   Package,
@@ -64,6 +65,10 @@ export function NamespacesList() {
     null,
   );
   const [isDeleting, setIsDeleting] = useState(false);
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
+  const [namespaceToDuplicate, setNamespaceToDuplicate] =
+    useState<Namespace | null>(null);
+  const [duplicateName, setDuplicateName] = useState("");
 
   // Get tRPC utils for cache invalidation
   const utils = trpc.useUtils();
@@ -103,6 +108,27 @@ export function NamespacesList() {
       setIsDeleting(false);
     },
   });
+
+  const duplicateNamespaceMutation =
+    trpc.frontend.namespaces.duplicate.useMutation({
+      onSuccess: (result) => {
+        if (result.success) {
+          utils.frontend.namespaces.list.invalidate();
+          setDuplicateDialogOpen(false);
+          setNamespaceToDuplicate(null);
+          toast.success(t("namespaces.namespaceDuplicatedSuccess"));
+        } else {
+          toast.error(t("namespaces.failedToDuplicateNamespace"), {
+            description: result.message || t("common.unexpectedError"),
+          });
+        }
+      },
+      onError: (error) => {
+        toast.error(t("namespaces.failedToDuplicateNamespace"), {
+          description: error.message,
+        });
+      },
+    });
 
   const namespaces = namespacesResponse?.success ? namespacesResponse.data : [];
 
@@ -219,6 +245,12 @@ export function NamespacesList() {
       cell: ({ row }) => {
         const namespace = row.original;
 
+        const handleDuplicateClick = () => {
+          setNamespaceToDuplicate(namespace);
+          setDuplicateName(`${namespace.name}-copy`);
+          setDuplicateDialogOpen(true);
+        };
+
         const handleDeleteClick = () => {
           setNamespaceToDelete(namespace);
           setDeleteDialogOpen(true);
@@ -242,6 +274,10 @@ export function NamespacesList() {
                     <Eye className="mr-2 h-4 w-4" />
                     {t("namespaces.viewDetails")}
                   </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleDuplicateClick}>
+                  <Copy className="mr-2 h-4 w-4" />
+                  {t("namespaces.duplicateNamespace")}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="text-red-600 focus:text-red-600"
@@ -414,6 +450,66 @@ export function NamespacesList() {
           })}
         </div>
       </div>
+
+      {/* Duplicate dialog */}
+      <Dialog
+        open={duplicateDialogOpen}
+        onOpenChange={(open) => {
+          setDuplicateDialogOpen(open);
+          if (!open) setNamespaceToDuplicate(null);
+        }}
+      >
+        <DialogContent>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (namespaceToDuplicate && duplicateName.trim()) {
+                duplicateNamespaceMutation.mutate({
+                  uuid: namespaceToDuplicate.uuid,
+                  name: duplicateName.trim(),
+                });
+              }
+            }}
+            className="space-y-4"
+          >
+            <DialogHeader>
+              <DialogTitle>{t("namespaces.duplicateNamespaceTitle")}</DialogTitle>
+              <DialogDescription>
+                {t("namespaces.duplicateNamespaceDescription", {
+                  name: namespaceToDuplicate?.name || "",
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              autoFocus
+              aria-label={t("namespaces.duplicateNamespaceNameLabel")}
+              placeholder={t("namespaces.duplicateNamespaceNameLabel")}
+              value={duplicateName}
+              onChange={(event) => setDuplicateName(event.target.value)}
+            />
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDuplicateDialogOpen(false)}
+                disabled={duplicateNamespaceMutation.isPending}
+              >
+                {t("namespaces.cancel")}
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  duplicateNamespaceMutation.isPending || !duplicateName.trim()
+                }
+              >
+                {duplicateNamespaceMutation.isPending
+                  ? t("namespaces.duplicating")
+                  : t("namespaces.duplicate")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete confirmation dialog */}
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
