@@ -3,6 +3,8 @@ import {
   ExchangeOAuthTokenResponseSchema,
   GetOAuthSessionRequestSchema,
   GetOAuthSessionResponseSchema,
+  ProxyOAuthFetchRequestSchema,
+  ProxyOAuthFetchResponseSchema,
   RefreshOAuthTokenRequestSchema,
   RefreshOAuthTokenResponseSchema,
   UpsertOAuthSessionRequestSchema,
@@ -31,6 +33,10 @@ export const createOAuthRouter = (
       input: z.infer<typeof RefreshOAuthTokenRequestSchema>,
       userId: string,
     ) => Promise<z.infer<typeof RefreshOAuthTokenResponseSchema>>;
+    proxyFetch: (
+      input: z.infer<typeof ProxyOAuthFetchRequestSchema>,
+      userId: string,
+    ) => Promise<z.infer<typeof ProxyOAuthFetchResponseSchema>>;
   },
 ) => {
   return router({
@@ -72,6 +78,15 @@ export const createOAuthRouter = (
       .output(RefreshOAuthTokenResponseSchema)
       .mutation(async ({ input, ctx }) => {
         return await implementations.refreshToken(input, ctx.user.id);
+      }),
+
+    // Protected: relay browser OAuth discovery/registration requests that the
+    // upstream authorization server blocks via CORS. Public hosts only.
+    proxyFetch: protectedProcedure
+      .input(ProxyOAuthFetchRequestSchema)
+      .output(ProxyOAuthFetchResponseSchema)
+      .mutation(async ({ input, ctx }) => {
+        return await implementations.proxyFetch(input, ctx.user.id);
       }),
   });
 };

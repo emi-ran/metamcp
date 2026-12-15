@@ -319,3 +319,29 @@ export type OAuthAccessToken = z.infer<typeof OAuthAccessTokenSchema>;
 export type OAuthAccessTokenCreateInput = z.infer<
   typeof OAuthAccessTokenCreateInputSchema
 >;
+
+// Server-side relay for browser OAuth requests (discovery, dynamic client
+// registration). Most authorization servers do not send CORS headers, so the
+// browser cannot call them directly. The target URL is validated server-side
+// (public hosts only) and the caller must own the referenced MCP server.
+export const ProxyOAuthFetchRequestSchema = z.object({
+  mcp_server_uuid: z.string().uuid(),
+  url: z.string().url().max(2048),
+  method: z.enum(["GET", "POST"]),
+  headers: z.record(z.string(), z.string()).optional(),
+  body: z.string().max(65536).optional(),
+});
+
+export const ProxyOAuthFetchResponseSchema = z.union([
+  z.object({
+    success: z.literal(true),
+    status: z.number(),
+    headers: z.record(z.string(), z.string()),
+    body: z.string(),
+  }),
+  z.object({
+    success: z.literal(false),
+    error: z.string(),
+    error_description: z.string().optional(),
+  }),
+]);

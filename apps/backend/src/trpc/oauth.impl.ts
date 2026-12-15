@@ -5,6 +5,8 @@ import {
   GetOAuthSessionRequestSchema,
   GetOAuthSessionResponseSchema,
   OAuthReauthorizationRequiredError,
+  ProxyOAuthFetchRequestSchema,
+  ProxyOAuthFetchResponseSchema,
   RefreshOAuthTokenRequestSchema,
   RefreshOAuthTokenResponseSchema,
   UpsertOAuthSessionRequestSchema,
@@ -20,6 +22,10 @@ import {
 } from "../db/repositories";
 import { OAuthSessionsSerializer } from "../db/serializers";
 import { boundOAuthContext } from "../lib/oauth-upstream/issuer-binding";
+import {
+  ProxyFetchError,
+  proxyOAuthFetch,
+} from "../lib/oauth-upstream/proxy-fetch";
 import { tryRefreshUpstreamTokens } from "../lib/oauth-upstream/refresh-on-401";
 import {
   exchangeAuthorizationCode,
@@ -444,6 +450,46 @@ export const oauthImplementations = {
           error_description: result.errorDescription,
           upstream_status: result.upstreamStatus,
         };
+    }
+  },
+  // Relays browser OAuth discovery/registration requests, which the upstream
+  // authorization server usually blocks via CORS. Ownership is checked against
+  // the referenced MCP server and the target is restricted to public hosts.
+  proxyFetch: async (
+    input: z.infer<typeof ProxyOAuthFetchRequestSchema>,
+    userId: string,
+  ): Promise<z.infer<typeof ProxyOAuthFetchResponseSchema>> => {
+    const serverResolution = await resolveOwnedServerUrl(
+      input.mcp_server_uuid,
+      userId,
+    );
+    if (!serverResolution.ok) {
+      return { success: false as const, ...serverResolution.error };
+    }
+    try {
+      const result = await proxyOAuthFetch({
+        url: input.url,
+        method: input.method,
+        headers: input.headers,
+        body: input.body,
+        trustedHost: new URL(serverResolution.url).hostname,
+      });
+      return { success: true as const, ...result };
+    } catch (error) {
+      if (error instanceof ProxyFetchError) {
+        return {
+          success: false as const,
+          error: error.code,
+          error_description: error.message,
+        };
+      }
+      logger.error("OAuth proxy fetch failed:", error);
+      return {
+        success: false as const,
+        error: "upstream_error",
+        error_description:
+          error instanceof Error ? error.message : "Upstream request failed",
+      };
     }
   },
 };

@@ -45,6 +45,7 @@ import {
   Notification,
   StdErrNotificationSchema,
 } from "../lib/notificationTypes";
+import { createOAuthProxyFetch } from "../lib/oauth-fetch";
 import { createAuthProvider } from "../lib/oauth-provider";
 import { trpc } from "../lib/trpc";
 
@@ -316,6 +317,8 @@ export function useConnection({
 
       const result = await auth(authProvider, {
         serverUrl: url || "",
+        // Authorization servers rarely allow CORS; relay via the backend.
+        fetchFn: createOAuthProxyFetch(mcpServerUuid),
       });
       return result === "AUTHORIZED";
     }

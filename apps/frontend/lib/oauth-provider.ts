@@ -19,6 +19,7 @@ import {
 
 import { getServerSpecificKey, SESSION_KEYS } from "./constants";
 import { getAppUrl } from "./env";
+import { createOAuthProxyFetch } from "./oauth-fetch";
 import { vanillaTrpcClient } from "./trpc";
 
 // base64url (RFC 4648 §5) encoding of a byte array. Uses btoa for the
@@ -127,7 +128,9 @@ class DbOAuthClientProvider implements OAuthClientProvider {
   private async currentIssuer() {
     if (!this.activeDiscovery) {
       await this.saveDiscoveryState(
-        await discoverOAuthServerInfo(this.serverUrl),
+        await discoverOAuthServerInfo(this.serverUrl, {
+          fetchFn: createOAuthProxyFetch(this.mcpServerUuid),
+        }),
       );
     }
     const discovery = this.activeDiscovery;
