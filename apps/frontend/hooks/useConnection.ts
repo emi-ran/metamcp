@@ -293,6 +293,9 @@ export function useConnection({
       (error instanceof SseError && error.code === 401) ||
       (error instanceof Error && error.message.includes("401")) ||
       (error instanceof Error && error.message.includes("Unauthorized")) ||
+      // The proxy relays upstream 401s without the status code in the text
+      (error instanceof Error &&
+        /(oauth )?bearer token required|invalid_token/i.test(error.message)) ||
       // Handle fetch errors that might come from streamable HTTP
       (error instanceof TypeError && error.message.includes("401")) ||
       // Handle response errors
