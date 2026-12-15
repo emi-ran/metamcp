@@ -321,8 +321,7 @@ export function useConnection({
       const result = await auth(authProvider, {
         serverUrl: url || "",
         // Authorization servers rarely allow CORS; relay via the backend.
-        fetchFn: createOAuthProxyFetch(mcpServerUuid),
-      });
+        fetchFn: createOAuthProxyFetch(mcpServerUuid),      });
       return result === "AUTHORIZED";
     }
     return false;

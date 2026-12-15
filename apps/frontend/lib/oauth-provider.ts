@@ -66,6 +66,12 @@ class DbOAuthClientProvider implements OAuthClientProvider {
     return getAppUrl() + "/fe-oauth/callback";
   }
 
+  // Lets the SDK use a URL-based client_id (CIMD) when the authorization
+  // server has no dynamic client registration; see /fe-oauth/client-metadata.json.
+  get clientMetadataUrl() {
+    return getAppUrl().replace(/\/+$/, "") + "/fe-oauth/client-metadata.json";
+  }
+
   get clientMetadata(): OAuthClientMetadata {
     return {
       redirect_uris: [this.redirectUrl],
