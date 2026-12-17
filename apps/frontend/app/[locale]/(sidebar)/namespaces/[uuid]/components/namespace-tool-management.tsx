@@ -94,11 +94,7 @@ export function NamespaceToolManagement({
           }
         }
       },
-      onError: (error) => {
-        console.error("Error refreshing tools:", error);
-        toast.error(t("namespaces:toolManagement.toolsRefreshFailed"), {
-          description: error.message,
-        });
+      onError: () => {
         if (isAutoSaving) {
           setIsAutoSaving(false);
         }
@@ -134,36 +130,25 @@ export function NamespaceToolManagement({
 
           setMcpTools(mcpToolsData);
 
-          // Automatically save tools to namespace mappings when autoSave is true (first load only)
-          if (autoSave && toolsListResponse.tools.length > 0) {
-            const toolsForSubmission = toolsListResponse.tools.map((tool) => ({
-              name: tool.name, // Keep the full "ServerName__toolName" format
-              description: tool.description || "",
-              inputSchema: tool.inputSchema,
-            }));
-
-            // Set auto-saving flag for better user feedback
-            setIsAutoSaving(true);
-
-            // Submit the tools for update to namespace tool mapping records
-            refreshToolsMutation.mutate({
+          if (mcpToolsData.length > 0) {
+            setIsAutoSaving(autoSave);
+            await refreshToolsMutation.mutateAsync({
               namespaceUuid,
-              tools: toolsForSubmission,
+              tools: mcpToolsData,
             });
-          } else if (autoSave) {
-            // Auto-save requested but no tools found - this is fine
           } else {
-            // Manual refresh - not auto-saving
+            await refetchTools();
           }
         } else {
-          setMcpTools([]);
+          toast.error(t("namespaces:toolManagement.fetchToolsError"));
         }
       } catch (error) {
-        console.error("Error fetching tools from MetaMCP:", error);
-        setMcpTools([]);
+        toast.error(t("namespaces:toolManagement.fetchToolsError"), {
+          description: error instanceof Error ? error.message : String(error),
+        });
       }
     },
-    [makeRequest, refreshToolsMutation, namespaceUuid],
+    [makeRequest, refreshToolsMutation, namespaceUuid, refetchTools, t],
   );
 
   // Safely auto-fetch MetaMCP tools when connection becomes available
@@ -175,7 +160,7 @@ export function NamespaceToolManagement({
     }
   }, [makeRequest, fetchMetaMCPTools]);
 
-  // Handle MCP refresh for all servers (just refresh display, don't save again)
+  // Handle MCP refresh for all servers
   const handleRefreshAllTools = async () => {
     if (!makeRequest) {
       console.warn(t("namespaces:toolManagement.metaMCPNotAvailable"));
@@ -190,18 +175,7 @@ export function NamespaceToolManagement({
 
     setLoading(true);
     try {
-      // Just fetch and display the tools (no mutation call to avoid duplicate toast)
       await fetchMetaMCPTools(false);
-
-      // Show simple success message for manual refresh
-      toast.success(t("namespaces:toolManagement.toolsRefreshed"), {
-        description: t("namespaces:toolManagement.toolsRefreshedDescription"),
-      });
-    } catch (error) {
-      console.error("Error fetching tools from MetaMCP:", error);
-      toast.error(t("namespaces:toolManagement.fetchToolsError"), {
-        description: error instanceof Error ? error.message : "Unknown error",
-      });
     } finally {
       setLoading(false);
     }

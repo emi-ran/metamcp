@@ -33,12 +33,18 @@ const metamcpServers: Map<
 const createMetaMcpServer = async (
   namespaceUuid: string,
   sessionId: string,
-  includeInactiveServers: boolean = false,
+  includeInactiveServers: boolean,
+  req: express.Request,
 ) => {
   const { server, cleanup } = await createServer(
     namespaceUuid,
     sessionId,
     includeInactiveServers,
+    undefined,
+    {
+      endpointName: "namespace-editor",
+      catalogUserId: (req as express.Request & { user?: { id: string } }).user?.id,
+    },
   );
   return { server, cleanup };
 };
@@ -117,6 +123,7 @@ metamcpRouter.post("/:uuid/mcp", async (req, res) => {
               namespaceUuid,
               newSessionId,
               includeInactiveServers,
+              req,
             );
             logger.info(
               `Created MetaMCP server instance for session ${newSessionId}`,
@@ -219,6 +226,7 @@ metamcpRouter.get("/:uuid/sse", async (req, res) => {
       namespaceUuid,
       sessionId,
       includeInactiveServers,
+      req,
     );
     logger.info(`Created MetaMCP server instance for session ${sessionId}`);
 

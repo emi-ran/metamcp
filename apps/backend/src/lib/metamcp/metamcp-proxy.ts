@@ -125,7 +125,9 @@ export const createServer = async (
   sessionId: string,
   includeInactiveServers: boolean = false,
   clientRequestHeaders?: Record<string, string>,
-  requestContext?: Pick<MetaMCPHandlerContext, "endpointName" | "auth">,
+  requestContext?: Pick<MetaMCPHandlerContext, "endpointName" | "auth"> & {
+    catalogUserId?: string;
+  },
 ) => {
   const toolToClient: Record<string, ConnectedClient> = {};
   const toolToServerUuid: Record<string, string> = {};
@@ -224,9 +226,10 @@ export const createServer = async (
   };
 
   // Original List Tools Handler
-  const originalListToolsHandler: ListToolsHandler = async (
-    request,
-    context,
+  const originalListToolsHandler = async (
+    request: Parameters<ListToolsHandler>[0],
+    context: MetaMCPHandlerContext,
+    catalogServers?: Set<string>,
   ) => {
     console.log(
       "[DEBUG-TOOLS] 🔍 tools/list called for namespace:",
@@ -255,7 +258,9 @@ export const createServer = async (
     const visitedServers = new Set<string>();
 
     // We'll filter servers during processing after getting sessions to check actual MCP server names
-    const allServerEntries = Object.entries(serverParams);
+    const allServerEntries = Object.entries(serverParams).filter(
+      ([uuid]) => !catalogServers || catalogServers.has(uuid),
+    );
     const poolServerEntries = allServerEntries.filter(
       ([, params]) => params.type !== "VIRTUAL",
     );
@@ -433,28 +438,15 @@ export const createServer = async (
           // This ensures we only save the actual tool names, not override names
           // Filter out tools that are overrides of existing tools to prevent duplicates
           try {
-            // PERFORMANCE OPTIMIZATION: Check hash FIRST to avoid expensive operations
-            const toolNames = allServerTools.map((tool) => tool.name);
-            const hasChanged = toolsSyncCache.hasChanged(
-              mcpServerUuid,
-              toolNames,
-            );
-
-            console.log(
-              `[DEBUG-TOOLS] 🔍 Hash check for ${serverName}: ${hasChanged ? "CHANGED" : "UNCHANGED"}`,
-            );
-
-            if (hasChanged) {
+            // Skip override lookups on cache hits. Only sync writes the cache.
+            const names = allServerTools.map((tool) => tool.name);
+            if (toolsSyncCache.hasChanged(mcpServerUuid, names)) {
               const toolsToSave = await filterOutOverrideTools(
                 allServerTools,
                 namespaceUuid,
                 serverName,
               );
-
               if (toolsToSave.length > 0) {
-                // Update cache
-                toolsSyncCache.update(mcpServerUuid, toolNames);
-
                 // Sync with cleanup
                 await toolsImplementations.sync({
                   tools: toolsToSave,
@@ -903,6 +895,21 @@ export const createServer = async (
 
   // Set up the handlers with middleware
   server.setRequestHandler(ListToolsRequestSchema, async (request) => {
+    // Only the owner editor needs original names before mappings exist.
+    // Public discovery and tool calls retain all filters.
+    const owner = requestContext?.catalogUserId;
+    if (owner && includeInactiveServers) {
+      const catalog =
+        await namespacesRepository.findByUuidWithServers(namespaceUuid);
+      if (catalog?.user_id !== owner) throw new Error("Namespace access denied");
+      const owned = new Set(
+        catalog.servers
+          .filter((server) => server.user_id === owner && server.type !== "VIRTUAL")
+          .map((server) => server.uuid),
+      );
+      return originalListToolsHandler(request, handlerContext, owned);
+    }
+
     const currentNamespace = await namespacesRepository.findByUuid(namespaceUuid);
     const result = currentNamespace?.dynamicToolDiscovery
       ? { tools: await dynamicTools() }

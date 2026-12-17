@@ -92,14 +92,12 @@ export const toolsImplementations = {
       );
 
       if (hasChanged) {
-        // Update cache
-        toolsSyncCache.update(input.mcpServerUuid, toolNames);
-
         // Perform sync with cleanup
         const { upserted, deleted } = await toolsRepository.syncTools({
           tools: input.tools,
           mcpServerUuid: input.mcpServerUuid,
         });
+        toolsSyncCache.update(input.mcpServerUuid, toolNames);
 
         const message =
           deleted.length > 0
