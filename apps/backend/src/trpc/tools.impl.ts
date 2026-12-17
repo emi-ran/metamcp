@@ -53,6 +53,8 @@ export const toolsImplementations = {
         mcpServerUuid: input.mcpServerUuid,
       });
 
+      toolsSyncCache.clear(input.mcpServerUuid);
+
       return {
         success: true as const,
         count: results.length,
@@ -85,10 +87,10 @@ export const toolsImplementations = {
       }
 
       // Check if tools changed using hash
-      const toolNames = input.tools.map((tool) => tool.name);
+      const fingerprints = input.tools.map((tool) => JSON.stringify(tool));
       const hasChanged = toolsSyncCache.hasChanged(
         input.mcpServerUuid,
-        toolNames,
+        fingerprints,
       );
 
       if (hasChanged) {
@@ -97,7 +99,7 @@ export const toolsImplementations = {
           tools: input.tools,
           mcpServerUuid: input.mcpServerUuid,
         });
-        toolsSyncCache.update(input.mcpServerUuid, toolNames);
+        toolsSyncCache.update(input.mcpServerUuid, fingerprints);
 
         const message =
           deleted.length > 0

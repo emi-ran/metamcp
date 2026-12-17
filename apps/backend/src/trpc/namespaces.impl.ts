@@ -31,11 +31,32 @@ import {
   toolsRepository,
 } from "../db/repositories";
 import { NamespacesSerializer } from "../db/serializers";
+import { clearFilterCache } from "../lib/metamcp/metamcp-middleware/filter-tools.functional";
 import {
   clearOverrideCache,
   mapOverrideNameToOriginal,
 } from "../lib/metamcp/metamcp-middleware/tool-overrides.functional";
 import { metaMcpServerPool } from "../lib/metamcp/metamcp-server-pool";
+
+function invalidateToolStatus(namespaceUuid: string) {
+  clearFilterCache(namespaceUuid);
+  metaMcpServerPool
+    .invalidateIdleServer(namespaceUuid)
+    .catch((error) => {
+      logger.error(
+        `Error invalidating idle MetaMCP server for namespace ${namespaceUuid} after tool status update:`,
+        error,
+      );
+    });
+  metaMcpServerPool
+    .invalidateOpenApiSessions([namespaceUuid])
+    .catch((error) => {
+      logger.error(
+        `Error invalidating OpenAPI session for namespace ${namespaceUuid} after tool status update:`,
+        error,
+      );
+    });
+}
 
 export const namespacesImplementations = {
   create: async (
@@ -628,6 +649,8 @@ export const namespacesImplementations = {
         };
       }
 
+      invalidateToolStatus(input.namespaceUuid);
+
       return {
         success: true as const,
         message: "Tool status updated successfully",
@@ -673,23 +696,7 @@ export const namespacesImplementations = {
           input.toolUuids,
         );
 
-      metaMcpServerPool
-        .invalidateIdleServer(input.namespaceUuid)
-        .catch((error) => {
-          logger.error(
-            `Error invalidating idle MetaMCP server for namespace ${input.namespaceUuid} after bulk tool status update:`,
-            error,
-          );
-        });
-
-      metaMcpServerPool
-        .invalidateOpenApiSessions([input.namespaceUuid])
-        .catch((error) => {
-          logger.error(
-            `Error invalidating OpenAPI session for namespace ${input.namespaceUuid} after bulk tool status update:`,
-            error,
-          );
-        });
+      invalidateToolStatus(input.namespaceUuid);
 
       return {
         success: true as const,

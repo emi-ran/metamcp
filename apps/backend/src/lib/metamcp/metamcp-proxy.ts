@@ -439,8 +439,10 @@ export const createServer = async (
           // Filter out tools that are overrides of existing tools to prevent duplicates
           try {
             // Skip override lookups on cache hits. Only sync writes the cache.
-            const names = allServerTools.map((tool) => tool.name);
-            if (toolsSyncCache.hasChanged(mcpServerUuid, names)) {
+            const fingerprints = allServerTools.map((tool) =>
+              JSON.stringify(tool),
+            );
+            if (toolsSyncCache.hasChanged(mcpServerUuid, fingerprints)) {
               const toolsToSave = await filterOutOverrideTools(
                 allServerTools,
                 namespaceUuid,

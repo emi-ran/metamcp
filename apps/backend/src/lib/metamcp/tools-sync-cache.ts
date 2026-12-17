@@ -8,8 +8,8 @@ export class ToolsSyncCache {
   private cache: Map<string, string> = new Map();
 
   /**
-   * Generate a hash from tool names
-   * Only tool names are used since they uniquely identify tools per server
+   * Generate a hash from tool fingerprints. Callers may use serialized tool
+   * definitions so metadata and schema changes also invalidate the cache.
    */
   hashTools(toolNames: string[]): string {
     // Sort to ensure consistent hash regardless of order

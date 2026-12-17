@@ -495,7 +495,7 @@ export const ADMIN_TOOLS: AdminToolDefinition[] = [
   ),
   defineTool(
     "metamcp_sync_tools",
-    "Sync tools for an MCP server, removing obsolete entries.",
+    "Sync tools for an MCP server, removing only obsolete entries without namespace mappings.",
     CreateToolRequestSchema,
     async (_userId, input) =>
       toolsImplementations.sync(CreateToolRequestSchema.parse(input)),

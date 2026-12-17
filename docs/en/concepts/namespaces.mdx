@@ -95,6 +95,12 @@ when dynamic discovery is enabled. Opening the editor or selecting **Refresh Too
 syncs the catalog and creates missing mappings. Existing disabled tools stay
 disabled. Virtual Workspace tools follow their separate provisioning flow.
 
+A saved tool can remain in the editor while absent from live discovery. Sync
+only removes missing tools with no namespace mappings. It writes updates and
+cleans up in one transaction, and detects changes to descriptions and input
+schemas even when tool names stay the same. Single and bulk status changes
+clear the local filter cache and invalidate idle MCP and OpenAPI sessions.
+
 Discovery uses the namespace's active server and tool permissions and exposed
 override names. Calls are checked against the current authorized tool list.
 If an active server's normalized name collides with another namespace server,
