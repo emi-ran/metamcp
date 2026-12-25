@@ -309,6 +309,9 @@ For more details and alternative approaches, see [issue #76](https://github.com/
 
 ### Production image contents
 
+To run the same health check as Docker from inside the container, use
+`curl -f http://localhost:12008/health`.
+
 The production Dockerfile uses a slim Debian-based Node image and copies the
 pinned `uv`/`uvx` binaries, rather than shipping a full build-toolchain image.
 Python 3, Git, npm/npx, pnpm, curl, CA certificates, and the PostgreSQL client remain
